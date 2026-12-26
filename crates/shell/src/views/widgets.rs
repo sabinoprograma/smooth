@@ -35,7 +35,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
-                let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
+                let n = super::bar::bar_entries(st, ctx.monitor).len().saturating_sub(ctx.apps).max(1);
                 (n.min(5) as f32 * 84.0 + 24.0, (n.div_ceil(5) as f32 * 86.0 + 24.0).min(max))
             }
             _ => (300.0, 200.0),
@@ -142,17 +142,28 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
         }
         Island::Apps => {
-            let tasks = st.tasks_on(ui.ctx.monitor);
-            let rest = &tasks[ui.ctx.apps.min(tasks.len())..];
-            for (n, t) in rest.iter().enumerate() {
+            let entries = super::bar::bar_entries(st, ui.ctx.monitor);
+            let rest = &entries[ui.ctx.apps.min(entries.len())..];
+            for (n, e) in rest.iter().enumerate() {
                 let r = rect(12.0 + (n % 5) as f32 * 84.0, 12.0 + (n / 5) as f32 * 86.0, 84.0, 86.0).inset(2.0, 2.0);
-                let name = st.app_name(&t.id);
-                let s = ui.spot(r, &name, 14.0, Act::App(t.id.clone()));
-                s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-                ui.picture(&IconRef::App(t.id.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
-                ui.center(&name, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
-                if !t.windows.is_empty() {
-                    let col = if st.alert(t) { c.warn } else { c.accent };
+                let label = if !e.windows.is_empty() && st.cfg.bar.window_titles {
+                    super::bar::entry_title(st, e)
+                } else {
+                    st.app_name(&e.id)
+                };
+                let act = match e.hwnd {
+                    Some(h) => Act::Window(h),
+                    None => Act::App(e.id.clone()),
+                };
+                let s = ui.spot(r, &label, 14.0, act);
+                s.alt = Act::Open(What::Menu(Menu::App(e.id.clone())));
+                s.tip = Some(label.clone());
+                let key = st.cfg.bar.icons.get(&e.id).unwrap_or(&e.id);
+                ui.picture(&IconRef::App(key.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
+                ui.center(&label, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
+                if !e.windows.is_empty() {
+                    let alert = e.windows.iter().any(|w| st.attention.contains(w));
+                    let col = if alert { c.warn } else { c.accent };
                     ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
                 }
             }

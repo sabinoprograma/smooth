@@ -541,7 +541,7 @@ pub fn bar_entries(st: &State, monitor: isize) -> Vec<BarEntry> {
     out
 }
 
-fn entry_title(st: &State, e: &BarEntry) -> String {
+pub fn entry_title(st: &State, e: &BarEntry) -> String {
     let hwnd = e.hwnd.or_else(|| smooth_core::tasks::to_show(&e.windows, st.active));
     let win_title = hwnd
         .and_then(|h| st.wins.iter().find(|w| w.hwnd == h))
