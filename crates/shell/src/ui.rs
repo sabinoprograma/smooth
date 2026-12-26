@@ -73,6 +73,11 @@ pub mod g {
     pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';
     pub const HIDE: char = '\u{ED1A}';
+    pub const PHONE: char = '\u{E8EA}';
+    pub const MESSAGE: char = '\u{E8BD}';
+    pub const CALL: char = '\u{E717}';
+    pub const SEND: char = '\u{E724}';
+    pub const MIRROR: char = '\u{E7F4}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';
@@ -185,6 +190,8 @@ pub struct Ui<'a, 'p> {
 pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
+    /// Maximum width for open window title labels on the bar (0 = icon-only).
+    pub label_w: f32,
     pub monitor: isize,
     pub w: f32,
     pub h: f32,

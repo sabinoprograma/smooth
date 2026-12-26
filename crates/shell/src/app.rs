@@ -1699,6 +1699,7 @@ impl App {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
+                self.st.refresh_phone();
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
                     jobs::recent(&self.link);
@@ -2179,7 +2180,11 @@ impl App {
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
+        if was.bar.icons != now.bar.icons
+            || was.bar.magnify != now.bar.magnify
+            || was.bar.icon_size != now.bar.icon_size
+            || was.bar.window_titles != now.bar.window_titles
+        {
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;

@@ -259,9 +259,52 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
+            l.section(tr("Island order"));
+            l.note(tr("From left to right on the bar."));
+            let len = cfg.bar.order.len();
+            for (idx, &i) in cfg.bar.order.iter().enumerate() {
+                let label = format!("{}. {}", idx + 1, island_name(i));
+                if let Some(q) = l.row(&label, "", 76.0) {
+                    let up = rect(q.right() - 70.0, q.cy() - 15.0, 32.0, 30.0);
+                    let down = rect(q.right() - 32.0, q.cy() - 15.0, 32.0, 30.0);
+                    if idx > 0 {
+                        l.ui.icon_button(
+                            up,
+                            g::UP,
+                            tr("Move left"),
+                            Act::Set(Rc::new(move |c| {
+                                if let Some(at) = c.bar.order.iter().position(|x| *x == i) {
+                                    if at > 0 {
+                                        c.bar.order.swap(at - 1, at);
+                                    }
+                                }
+                            })),
+                        );
+                    } else {
+                        l.ui.p.icon(g::UP, up, 12.0, l.ui.c.faint.alpha(0.35));
+                    }
+                    if idx + 1 < len {
+                        l.ui.icon_button(
+                            down,
+                            g::DOWN,
+                            tr("Move right"),
+                            Act::Set(Rc::new(move |c| {
+                                if let Some(at) = c.bar.order.iter().position(|x| *x == i) {
+                                    if at + 1 < c.bar.order.len() {
+                                        c.bar.order.swap(at, at + 1);
+                                    }
+                                }
+                            })),
+                        );
+                    } else {
+                        l.ui.p.icon(g::DOWN, down, 12.0, l.ui.c.faint.alpha(0.35));
+                    }
+                }
+            }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
+            l.toggle(tr("Show all tray icons"), tr("Show every background icon on the bar"), cfg.bar.tray_show_all, |c| c.bar.tray_show_all ^= true);
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
@@ -281,6 +324,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
+            l.toggle(tr("Show open window titles"), tr("Display the title next to each open app on the bar"), cfg.bar.window_titles, |c| c.bar.window_titles ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
@@ -308,6 +352,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            l.toggle(tr("Phone Link panel"), tr("Show device telemetry and recent phone activity beside Start"), cfg.search.phone_link, |c| c.search.phone_link ^= true);
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
         }

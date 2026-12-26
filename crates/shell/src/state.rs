@@ -412,6 +412,7 @@ pub struct State {
     pub wallpaper: Option<Rc<Bitmap>>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    pub phone: Option<smooth_core::phone::PhoneLink>,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -497,6 +498,7 @@ impl State {
             wallpaper: None,
             wallpapers: vec![],
             recent: vec![],
+            phone: None,
             timer: None,
             tab: Tab::Stash,
             day: Date::of(now),
@@ -565,6 +567,44 @@ impl State {
     }
     pub fn app(&self, id: &str) -> Option<&os::apps::App> {
         self.apps.iter().find(|a| a.id == id)
+    }
+    pub fn refresh_phone(&mut self) {
+        if !self.cfg.search.phone_link {
+            self.phone = None;
+            return;
+        }
+        let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
+        let pkgs = std::path::PathBuf::from(local).join("Packages");
+        let path = pkgs
+            .join(r"Microsoft.YourPhone_8wekyb3d8bbwe\LocalState\StartMenu\StartMenuCompanion.json");
+        let path = if path.exists() {
+            path
+        } else {
+            let Ok(entries) = std::fs::read_dir(&pkgs) else {
+                self.phone = None;
+                return;
+            };
+            let found = entries
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("Microsoft.YourPhone_")))
+                .map(|p| p.join(r"LocalState\StartMenu\StartMenuCompanion.json"));
+            match found {
+                Some(p) if p.exists() => p,
+                _ => {
+                    self.phone = None;
+                    return;
+                }
+            }
+        };
+        let synced_at = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64);
+        self.phone = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| smooth_core::phone::PhoneLink::parse(&raw, synced_at));
     }
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)

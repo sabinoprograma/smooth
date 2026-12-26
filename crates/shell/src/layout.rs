@@ -13,7 +13,35 @@ pub const MARGIN: f32 = 8.0;
 /// The strip kept free for the bar.
 pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 
-/// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
+fn fit_tasks(st: &State, sh: &Shared, tasks: &[smooth_core::tasks::Task], least: f32, room: f32) -> (usize, f32) {
+    if !st.cfg.bar.window_titles || !tasks.iter().any(|t| !t.windows.is_empty()) {
+        return (fit_apps(tasks.len(), bar::SLOT, least, room), 0.0);
+    }
+    let avail = (room - least).max(0.0);
+    let max_w = st.cfg.bar.window_title_width.clamp(bar::LABEL_MIN_W, 300.0);
+    let steps = [max_w, (max_w * 0.75).max(bar::LABEL_MIN_W), (max_w * 0.55).max(bar::LABEL_MIN_W), bar::LABEL_MIN_W];
+    for label_w in steps {
+        let total: f32 = tasks.iter().map(|t| bar::app_slot_width(st, sh, t, label_w)).sum();
+        if total <= avail {
+            return (tasks.len(), label_w);
+        }
+    }
+    // Even at minimum label width not all tasks fit: reserve one SLOT for the overflow button.
+    let budget = (avail - bar::SLOT).max(0.0);
+    let mut used = 0.0;
+    let mut count = 0;
+    for t in tasks {
+        let w = bar::app_slot_width(st, sh, t, bar::LABEL_MIN_W);
+        if used + w > budget {
+            break;
+        }
+        used += w;
+        count += 1;
+    }
+    (count, bar::LABEL_MIN_W)
+}
+
+/// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps` and `ctx.label_w`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
@@ -22,11 +50,14 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
-    let n = st.tasks_on(ctx.monitor).len();
+    let tasks = st.tasks_on(ctx.monitor);
+    let n = tasks.len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let (least, room) = (10.0 + bar::SLOT, ctx.w - MARGIN * 2.0 - others);
-        ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        let (fit, label_w) = fit_tasks(st, sh, &tasks, least, room);
+        ctx.apps = fit;
+        ctx.label_w = label_w;
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
@@ -113,7 +144,7 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, label_w: 0.0, monitor: 0, w, h }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -142,7 +173,7 @@ mod tests {
             st.tray.push(other);
         }
         let width = bar::size(&st, &sh, ctx, Island::Tray).0;
-        assert!(width > 42.0 && width <= ctx.w * 0.2);
+        assert!(width > 42.0 && width <= ctx.w * 0.7);
     }
 
     #[test]

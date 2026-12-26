@@ -14,6 +14,7 @@ use smooth_core::{rect, Rect};
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+pub const LABEL_MIN_W: f32 = 52.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -235,20 +236,41 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     }
 }
 
-fn pinned_tray(st: &State) -> impl Iterator<Item = usize> + '_ {
-    st.cfg.bar.tray_pins.iter().filter_map(|key| st.tray.iter().position(|t| t.available() && t.pin_key == *key))
+fn pinned_tray(st: &State) -> Vec<usize> {
+    let mut pins: Vec<usize> = st
+        .cfg
+        .bar
+        .tray_pins
+        .iter()
+        .filter_map(|key| st.tray.iter().position(|t| t.available() && t.pin_key == *key))
+        .collect();
+    if st.cfg.bar.tray_show_all {
+        for (i, t) in st.tray.iter().enumerate() {
+            if t.available() && !pins.contains(&i) {
+                pins.push(i);
+            }
+        }
+    }
+    pins
 }
 
 fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
-    let pins: Vec<_> = pinned_tray(st).collect();
+    let pins = pinned_tray(st);
     if pins.is_empty() {
         return;
     }
-    let slots = ((ctx.w * 0.18 / 32.0) as usize).max(2);
+    let step = if pins.len() > 8 { 28.0 } else { 32.0 };
+    let slots = ((ctx.w * 0.65 / step) as usize).max(2);
     let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
     f.gap(5.0);
     for &i in &pins[..visible] {
-        f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
+        let drag_key = st.tray[i].pin_key.clone();
+        f.add(step, |ui, r| {
+            super::quick::tray_icon(ui, i, r.center(step, 32.0));
+            if let Some(s) = ui.out.spots.last_mut() {
+                s.drag = Some(drag_key);
+            }
+        });
     }
     if visible < pins.len() {
         f.add(36.0, |ui, r| {
@@ -456,6 +478,31 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
+fn task_title(st: &State, t: &smooth_core::tasks::Task) -> String {
+    let hwnd = smooth_core::tasks::to_show(&t.windows, st.active);
+    let win_title = hwnd
+        .and_then(|h| st.wins.iter().find(|w| w.hwnd == h))
+        .map(|w| w.title.trim())
+        .filter(|s| !s.is_empty());
+    let base = win_title.map(str::to_string).unwrap_or_else(|| st.app_name(&t.id));
+    if t.windows.len() > 1 {
+        format!("({}) {base}", t.windows.len())
+    } else {
+        base
+    }
+}
+
+pub fn app_slot_width(st: &State, sh: &Shared, t: &smooth_core::tasks::Task, max_label_w: f32) -> f32 {
+    if !st.cfg.bar.window_titles || t.windows.is_empty() || max_label_w <= 0.0 {
+        return SLOT;
+    }
+    let title = task_title(st, t);
+    let weight = if t.windows.contains(&st.active) { 600 } else { 400 };
+    let text_w = sh.measure(&title, 12.0, weight, None).0.ceil().min(max_label_w);
+    let icon = st.cfg.bar.icon_size;
+    (8.0 + icon + 6.0 + text_w + 10.0).max(SLOT)
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
@@ -470,23 +517,39 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
-        f.add(SLOT, |ui, r| {
+        let show_title = st.cfg.bar.window_titles && !t.windows.is_empty() && ctx.label_w > 0.0;
+        let slot_w = if show_title { app_slot_width(st, f.sh, t, ctx.label_w) } else { SLOT };
+        f.add(slot_w, |ui, r| {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
+            let title = if show_title { task_title(st, t) } else { name.clone() };
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
+            let btn = if show_title { r.inset(2.0, 3.0) } else { r.center(38.0, 34.0) };
+            if show_title && on {
+                ui.p.fill(btn, 11.0, c.card);
+            }
+            let s = ui.spot(btn, &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-            s.tip = Some(name.clone());
+            s.tip = Some(if show_title { title.clone() } else { name.clone() });
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();
-            let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
+            let icon_rect = if show_title {
+                rect(r.x + 8.0, r.cy() - icon / 2.0 - 1.0, icon, icon)
+            } else {
+                rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon)
+            };
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
             let draw = match ui.st.icon(key) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
+            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon_rect, draw, magnify: !show_title });
+            if show_title {
+                let tx = icon_rect.right() + 6.0;
+                let tw = (r.right() - 10.0 - tx).max(0.0);
+                ui.text(&title, rect(tx, r.y, tw, r.h - 2.0), 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
+            }
             if !t.windows.is_empty() {
                 let w = if on {
                     16.0
@@ -502,7 +565,8 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
+                let dot_cx = if show_title { icon_rect.cx() } else { r.cx() };
+                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(dot_cx - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }

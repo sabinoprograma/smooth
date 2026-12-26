@@ -38,6 +38,8 @@ pub enum Grab {
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
+    /// A tray icon being moved along the tray island.
+    Tray(String),
     Island(Island),
     /// A window hanging on the pointer by its picture.
     Window,
@@ -138,6 +140,13 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
+                    (Slot::Bar(Island::Tray), Some(key)) if far > APP_DRAG => {
+                        let place = *place;
+                        self.hide_tip();
+                        self.feel(n, Slot::Bar(Island::Tray), place, None);
+                        self.grab = Grab::Tray(key);
+                        self.drag_tray(n, x);
+                    }
                     (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
                         let i = *i;
                         let place = *place;
@@ -172,6 +181,7 @@ impl App {
                 self.place_caret(n, slot, f, x, true);
             }
             Grab::App(..) => self.drag_app(n, x),
+            Grab::Tray(..) => self.drag_tray(n, x),
             Grab::Island(i) => {
                 let i = *i;
                 self.drag_island(n, i, x);
@@ -475,6 +485,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::Tray(..) => {}
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -503,6 +514,7 @@ impl App {
                     self.drop_app(n, &id);
                 }
             }
+            Grab::Tray(..) => {}
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -587,6 +599,26 @@ impl App {
         let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
+        }
+    }
+    fn drag_tray(&mut self, n: usize, x: f32) {
+        let Grab::Tray(key) = &self.grab else { return };
+        let key = key.clone();
+        let Some(s) = self.screens[n].surface(Slot::Bar(Island::Tray)) else { return };
+        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
+        let Some(from) = centres.iter().position(|c| c.0 == key) else { return };
+        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
+        if to != from {
+            let mut pins = self.st.cfg.bar.tray_pins.clone();
+            for (k, _) in &centres {
+                if !pins.iter().any(|p| p == k) {
+                    pins.push(k.clone());
+                }
+            }
+            if let (Some(a), Some(b)) = (pins.iter().position(|p| p == &key), pins.iter().position(|p| p == &centres[to].0)) {
+                move_item(&mut pins, a, b);
+                self.set(|c| c.bar.tray_pins = pins);
+            }
         }
     }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {

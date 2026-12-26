@@ -431,15 +431,29 @@ impl<'a> Painter<'a> {
             }
         }
     }
-    /// The whole image inside `a`, keeping its shape.
+    /// The whole image inside `a`, keeping its shape. Small icons (such as 16×16 tray icons) are
+    /// drawn 1:1 on physical pixels when close to the target size so fractional UI scales like
+    /// `Size::Small` (0.88×) stay crisp.
     pub fn image_fit(&self, b: &Bitmap, a: Rect, opacity: f32) {
         if !self.sees(a) {
             return;
         }
         let Some(img) = self.upload(b) else { return };
-        let k = (a.w / b.w as f32).min(a.h / b.h as f32);
-        let to = r(a.center(b.w as f32 * k, b.h as f32 * k));
-        unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None) }
+        let s = self.scale.max(0.01);
+        let (pw, ph) = (a.w * s, a.h * s);
+        let (bw, bh) = (b.w as f32, b.h as f32);
+        let crisp = b.w <= 32 && b.h <= 32 && (bw - pw).abs() <= 4.0 && (bh - ph).abs() <= 4.0;
+        let (dw, dh, mode) = if crisp {
+            (bw / s, bh / s, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR)
+        } else {
+            let k = (a.w / bw).min(a.h / bh);
+            (bw * k, bh * k, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC)
+        };
+        let c = a.center(dw, dh);
+        let x = ((self.base.M31 + c.x * s).round() - self.base.M31) / s;
+        let y = ((self.base.M32 + c.y * s).round() - self.base.M32) / s;
+        let to = r(rect(x, y, dw, dh));
+        unsafe { self.dc.DrawBitmap(&img, Some(&to), opacity, mode, None, None) }
     }
     /// Draw inside `r` as if it were a painter of its own.
     pub fn inner(&mut self, r: Rect, draw: impl FnOnce(&mut Painter)) {

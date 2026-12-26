@@ -206,6 +206,12 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
+    /// Show all available tray icons on the bar instead of only pinned ones.
+    pub tray_show_all: bool,
+    /// Show open window titles beside app icons on the bar.
+    pub window_titles: bool,
+    /// Maximum width in dip for each open window title on the bar.
+    pub window_title_width: f32,
 }
 
 impl Bar {
@@ -254,6 +260,8 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// Show the Phone Link telemetry panel beside Start when available.
+    pub phone_link: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -356,6 +364,9 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
+            tray_show_all: false,
+            window_titles: true,
+            window_title_width: 130.0,
         }
     }
 }
@@ -371,7 +382,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true }
+        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, phone_link: true }
     }
 }
 impl Default for Alerts {
