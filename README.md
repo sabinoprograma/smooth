@@ -1,7 +1,15 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="https://github.com/sabinoprograma/smooth/releases/latest">Download (this fork)</a> · <a href="https://github.com/fursonek/smooth">Upstream</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+
+## What's new in this fork
+
+- **Open window titles** in the Apps island — shows real window titles beside open app icons with automatic width fitting, active window highlight, `(N)` multi-window counter, and a toggle in *Settings → Bar* (`window_titles` / `window_title_width`).
+- **Unlimited & reorderable tray icons** — removes the `+N` cap, adds a *Show all tray icons* toggle (`tray_show_all`), and lets you drag-and-drop tray icons directly on the bar to reorder them.
+- **Crisp tray icons in Small size** — 1:1 physical pixel snapping for small icons (like HWiNFO sensors) so fractional scales like *Small* (`0.88×`) stay razor-sharp.
+- **Island order editor in Settings → Bar** — reorder islands left/right directly from the UI without editing `config.toml`.
+- **Phone Link telemetry HUD in Start** — live device status, battery ring, device ID, Bluetooth state, *Mirror screen*, quick actions (*Messages, Calls, Photos, Send files*), and recent notifications with Android package IDs (toggleable in *Settings → Start and search*).
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
