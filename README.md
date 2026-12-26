@@ -10,6 +10,8 @@
 - **Crisp tray icons in Small size** — 1:1 physical pixel snapping for small icons (like HWiNFO sensors) so fractional scales like *Small* (`0.88×`) stay razor-sharp.
 - **Island order editor in Settings → Bar** — reorder islands left/right directly from the UI without editing `config.toml`.
 - **Phone Link telemetry HUD in Start** — live device status, battery ring, device ID, Bluetooth state, *Mirror screen*, quick actions (*Messages, Calls, Photos, Send files*), and recent notifications with Android package IDs (toggleable in *Settings → Start and search*).
+- **Compact bar mode** — tighter screen-edge margin (`3 px`), uniform pill/island height (`40 px`), slimmer reserved strip (`45 px` dip), and tighter island/tray spacing (*Settings → Bar → Compact bar*).
+- **Safer app right-click menu** — places *Close* at the bottom next to the cursor (like native Windows 11) and *End task* above it to avoid accidentally killing processes.
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
