@@ -5,12 +5,12 @@
 
 ## What's new in this fork
 
-- **Open window titles** in the Apps island — shows real window titles beside open app icons with automatic width fitting, active window highlight, `(N)` multi-window counter, and a toggle in *Settings → Bar* (`window_titles` / `window_title_width`).
-- **Unlimited & reorderable tray icons** — removes the `+N` cap, adds a *Show all tray icons* toggle (`tray_show_all`), and lets you drag-and-drop tray icons directly on the bar to reorder them.
+- **Open window titles & Never combine** in the Apps island — shows real window titles beside open app icons with automatic width fitting, active window highlight, `(N)` multi-window counter, an optional *Never combine windows* mode (one button per open window), and a live *Window title width* slider (`60–240 px`) in *Settings → Bar*.
+- **Unlimited & reorderable tray icons** — removes the `+N` cap, adds a *Show all tray icons* toggle (`tray_show_all`), accepts late `NIM_MODIFY` icon updates from apps that started before Smooth (like Google Drive), and lets you drag-and-drop tray icons directly on the bar to reorder them.
 - **Crisp tray icons in Small size** — 1:1 physical pixel snapping for small icons (like HWiNFO sensors) so fractional scales like *Small* (`0.88×`) stay razor-sharp.
-- **Island order editor in Settings → Bar** — reorder islands left/right directly from the UI without editing `config.toml`.
-- **Phone Link telemetry HUD in Start** — live device status, battery ring, device ID, Bluetooth state, *Mirror screen*, quick actions (*Messages, Calls, Photos, Send files*), and recent notifications with Android package IDs (toggleable in *Settings → Start and search*).
-- **Compact bar mode** — tighter screen-edge margin (`3 px`), uniform pill/island height (`40 px`), slimmer reserved strip (`45 px` dip), and tighter island/tray spacing (*Settings → Bar → Compact bar*).
+- **Island order editor & corner styles in Settings → Bar** — reorder islands left/right directly from the UI without editing `config.toml`, and switch island corners between *Pill*, *Rounded* and *Square*.
+- **Phone Link telemetry HUD in Start + Phone bar island** — live device status, battery ring, device ID, Bluetooth state, *Mirror screen*, quick actions (*Messages, Calls, Photos, Send files*), recent notifications with Android package IDs, and an optional *Phone Link* battery island right on the bar.
+- **Compact bar mode & clock seconds** — tighter screen-edge margin (`3 px`), uniform pill/island height (`40 px`), slimmer reserved strip (`45 px` dip), tighter island/tray spacing (*Settings → Bar → Compact bar*), and optional seconds in the clock (*Settings → General → Show seconds in clock*).
 - **Safer app right-click menu** — places *Close* at the bottom next to the cursor (like native Windows 11) and *End task* above it to avoid accidentally killing processes.
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)

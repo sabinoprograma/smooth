@@ -516,7 +516,7 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if home && playing {
+        } else if (home && playing) || self.st.cfg.general.clock_seconds {
             self.after(Tick::Second, 1000);
         }
         // When does what the pill shows run out?
@@ -547,6 +547,7 @@ impl App {
         match t {
             Tick::Minute => {
                 self.st.now = util::local_now();
+                self.st.refresh_phone();
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
@@ -556,7 +557,12 @@ impl App {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                let mut d = topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                if self.st.cfg.general.clock_seconds {
+                    self.st.now = util::local_now();
+                    d |= topic::CLOCK;
+                }
+                self.dirty |= d;
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -2184,6 +2190,8 @@ impl App {
             || was.bar.magnify != now.bar.magnify
             || was.bar.icon_size != now.bar.icon_size
             || was.bar.window_titles != now.bar.window_titles
+            || was.bar.combine_windows != now.bar.combine_windows
+            || was.bar.corners != now.bar.corners
         {
             self.after(Tick::Restyle, 0);
         }

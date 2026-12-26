@@ -23,25 +23,25 @@ pub fn strip(st: &State) -> f32 {
     if st.cfg.bar.compact { bar::H + margin(st) * 2.0 - 1.0 } else { STRIP }
 }
 
-fn fit_tasks(st: &State, sh: &Shared, tasks: &[smooth_core::tasks::Task], least: f32, room: f32) -> (usize, f32) {
-    if !st.cfg.bar.window_titles || !tasks.iter().any(|t| !t.windows.is_empty()) {
-        return (fit_apps(tasks.len(), bar::SLOT, least, room), 0.0);
+fn fit_tasks(st: &State, sh: &Shared, entries: &[bar::BarEntry], least: f32, room: f32) -> (usize, f32) {
+    if !st.cfg.bar.window_titles || !entries.iter().any(|e| !e.windows.is_empty()) {
+        return (fit_apps(entries.len(), bar::SLOT, least, room), 0.0);
     }
     let avail = (room - least).max(0.0);
     let max_w = st.cfg.bar.window_title_width.clamp(bar::LABEL_MIN_W, 300.0);
     let steps = [max_w, (max_w * 0.75).max(bar::LABEL_MIN_W), (max_w * 0.55).max(bar::LABEL_MIN_W), bar::LABEL_MIN_W];
     for label_w in steps {
-        let total: f32 = tasks.iter().map(|t| bar::app_slot_width(st, sh, t, label_w)).sum();
+        let total: f32 = entries.iter().map(|e| bar::entry_slot_width(st, sh, e, label_w)).sum();
         if total <= avail {
-            return (tasks.len(), label_w);
+            return (entries.len(), label_w);
         }
     }
-    // Even at minimum label width not all tasks fit: reserve one SLOT for the overflow button.
+    // Even at minimum label width not all entries fit: reserve one SLOT for the overflow button.
     let budget = (avail - bar::SLOT).max(0.0);
     let mut used = 0.0;
     let mut count = 0;
-    for t in tasks {
-        let w = bar::app_slot_width(st, sh, t, bar::LABEL_MIN_W);
+    for e in entries {
+        let w = bar::entry_slot_width(st, sh, e, bar::LABEL_MIN_W);
         if used + w > budget {
             break;
         }
@@ -63,7 +63,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // The apps take what the others leave.
-    let tasks = st.tasks_on(ctx.monitor);
+    let tasks = bar::bar_entries(st, ctx.monitor);
     let n = tasks.len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + g).sum();

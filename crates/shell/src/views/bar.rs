@@ -143,6 +143,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Phone => Some((tr("Phone Link").into(), Act::Toggle(What::Start))),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -342,11 +343,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
+            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock_now();
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
                 f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.0, 600, c.text);
+                f.sized(&st.clock_now(), &st.clock_sample(), 13.0, 600, c.text);
             });
             f.gap(6.0);
             return;
@@ -472,6 +473,32 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(5.0);
             return;
         }
+        Island::Phone => {
+            let p = st.phone.as_ref();
+            let pct = p.and_then(|x| x.battery);
+            let connected = p.is_some_and(|x| x.connected);
+            let frac = pct.map_or(0.0, |b| b as f32 / 100.0);
+            let col = if !connected {
+                c.dim
+            } else if pct.is_some_and(|b| b <= 20) {
+                c.bad
+            } else if pct.is_some_and(|b| b <= 40) {
+                c.warn
+            } else {
+                c.good
+            };
+            f.add(24.0, |ui, r| {
+                ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, frac, col, c.track);
+                ui.p.icon(g::PHONE, r, 10.5, if connected { c.text } else { c.dim });
+            });
+            f.gap(7.0);
+            let text = match (connected, pct) {
+                (true, Some(b)) => format!("{b}%"),
+                (true, None) => "ON".into(),
+                (false, _) => "OFF".into(),
+            };
+            f.sized(&text, "100%", 13.0, 600, if connected { c.text } else { c.dim });
+        }
         _ => {}
     }
     f.gap(14.0);
@@ -488,26 +515,52 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
-fn task_title(st: &State, t: &smooth_core::tasks::Task) -> String {
-    let hwnd = smooth_core::tasks::to_show(&t.windows, st.active);
+/// One button in the Apps island: either a grouped app or a single open window when `combine_windows` is false.
+#[derive(Clone, Debug)]
+pub struct BarEntry {
+    pub id: String,
+    pub hwnd: Option<isize>,
+    pub windows: Vec<isize>,
+}
+
+pub fn bar_entries(st: &State, monitor: isize) -> Vec<BarEntry> {
+    let tasks = st.tasks_on(monitor);
+    if st.cfg.bar.combine_windows {
+        return tasks.into_iter().map(|t| BarEntry { id: t.id, hwnd: None, windows: t.windows }).collect();
+    }
+    let mut out = Vec::with_capacity(tasks.len());
+    for t in tasks {
+        if t.windows.is_empty() {
+            out.push(BarEntry { id: t.id, hwnd: None, windows: vec![] });
+        } else {
+            for h in t.windows {
+                out.push(BarEntry { id: t.id.clone(), hwnd: Some(h), windows: vec![h] });
+            }
+        }
+    }
+    out
+}
+
+fn entry_title(st: &State, e: &BarEntry) -> String {
+    let hwnd = e.hwnd.or_else(|| smooth_core::tasks::to_show(&e.windows, st.active));
     let win_title = hwnd
         .and_then(|h| st.wins.iter().find(|w| w.hwnd == h))
         .map(|w| w.title.trim())
         .filter(|s| !s.is_empty());
-    let base = win_title.map(str::to_string).unwrap_or_else(|| st.app_name(&t.id));
-    if t.windows.len() > 1 {
-        format!("({}) {base}", t.windows.len())
+    let base = win_title.map(str::to_string).unwrap_or_else(|| st.app_name(&e.id));
+    if e.hwnd.is_none() && e.windows.len() > 1 {
+        format!("({}) {base}", e.windows.len())
     } else {
         base
     }
 }
 
-pub fn app_slot_width(st: &State, sh: &Shared, t: &smooth_core::tasks::Task, max_label_w: f32) -> f32 {
-    if !st.cfg.bar.window_titles || t.windows.is_empty() || max_label_w <= 0.0 {
+pub fn entry_slot_width(st: &State, sh: &Shared, e: &BarEntry, max_label_w: f32) -> f32 {
+    if !st.cfg.bar.window_titles || e.windows.is_empty() || max_label_w <= 0.0 {
         return SLOT;
     }
-    let title = task_title(st, t);
-    let weight = if t.windows.contains(&st.active) { 600 } else { 400 };
+    let title = entry_title(st, e);
+    let weight = if e.windows.contains(&st.active) { 600 } else { 400 };
     let text_w = sh.measure(&title, 12.0, weight, None).0.ceil().min(max_label_w);
     let icon = st.cfg.bar.icon_size;
     (8.0 + icon + 6.0 + text_w + 10.0).max(SLOT)
@@ -524,46 +577,56 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         s.alt = Act::Open(What::Menu(Menu::Power));
         s.pic = Some(START.into());
     });
-    let tasks = st.tasks_on(ctx.monitor);
-    let n = tasks.len().min(ctx.apps);
-    for t in &tasks[..n] {
-        let show_title = st.cfg.bar.window_titles && !t.windows.is_empty() && ctx.label_w > 0.0;
-        let slot_w = if show_title { app_slot_width(st, f.sh, t, ctx.label_w) } else { SLOT };
+    let entries = bar_entries(st, ctx.monitor);
+    let n = entries.len().min(ctx.apps);
+    for e in &entries[..n] {
+        let show_title = st.cfg.bar.window_titles && !e.windows.is_empty() && ctx.label_w > 0.0;
+        let slot_w = if show_title { entry_slot_width(st, f.sh, e, ctx.label_w) } else { SLOT };
         f.add(slot_w, |ui, r| {
-            let name = st.app_name(&t.id);
-            let on = t.windows.contains(&st.active);
-            let alert = st.alert(t);
-            let title = if show_title { task_title(st, t) } else { name.clone() };
-            let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
+            let name = st.app_name(&e.id);
+            let on = e.windows.contains(&st.active);
+            let alert = e.windows.iter().any(|w| st.attention.contains(w));
+            let title = if show_title { entry_title(st, e) } else { name.clone() };
+            let open = if e.windows.is_empty() { String::new() } else { format!(", {}", plural(e.windows.len() as u64, "window", "windows")) };
             let btn = if show_title { r.inset(2.0, 3.0) } else { r.center(38.0, 34.0) };
             if show_title && on {
                 ui.p.fill(btn, 11.0, c.card);
             }
-            let s = ui.spot(btn, &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
-            s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
+            let act = match e.hwnd {
+                Some(h) => Act::Window(h),
+                None => Act::App(e.id.clone()),
+            };
+            let s = ui.spot(btn, &format!("{name}{open}"), 11.0, act);
+            s.alt = Act::Open(What::Menu(Menu::App(e.id.clone())));
             s.tip = Some(if show_title { title.clone() } else { name.clone() });
-            s.drag = Some(t.id.clone());
-            s.pic = s.drag.clone();
+            let sprite_key = match e.hwnd {
+                Some(h) => format!("{}#{h}", e.id),
+                None => e.id.clone(),
+            };
+            if e.hwnd.is_none() {
+                s.drag = Some(e.id.clone());
+            }
+            s.pic = Some(sprite_key.clone());
             let icon_rect = if show_title {
                 rect(r.x + 8.0, r.cy() - icon / 2.0 - 1.0, icon, icon)
             } else {
                 rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon)
             };
-            let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
+            let key = st.cfg.bar.icons.get(&e.id).unwrap_or(&e.id);
             let draw = match ui.st.icon(key) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon_rect, draw, magnify: !show_title });
+            ui.out.sprites.push(Sprite { key: sprite_key.clone(), r: icon_rect, draw, magnify: !show_title });
             if show_title {
                 let tx = icon_rect.right() + 6.0;
                 let tw = (r.right() - 10.0 - tx).max(0.0);
                 ui.text(&title, rect(tx, r.y, tw, r.h - 2.0), 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
             }
-            if !t.windows.is_empty() {
+            if !e.windows.is_empty() {
                 let w = if on {
                     16.0
-                } else if t.windows.len() > 1 {
+                } else if e.windows.len() > 1 {
                     9.0
                 } else {
                     4.0
@@ -576,13 +639,13 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                     c.faint
                 };
                 let dot_cx = if show_title { icon_rect.cx() } else { r.cx() };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(dot_cx - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{sprite_key}"), r: rect(dot_cx - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }
-    if n < tasks.len() {
+    if n < entries.len() {
         f.add(SLOT, |ui, r| {
-            let alert = tasks[n..].iter().any(|t| st.alert(t));
+            let alert = entries[n..].iter().any(|e| e.windows.iter().any(|w| st.attention.contains(w)));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });

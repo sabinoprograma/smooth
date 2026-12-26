@@ -163,7 +163,10 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
         }),
         ADD | MODIFY => {
             if r.what == MODIFY && at.is_none() {
-                return None;
+                // Accept MODIFY from apps that started before Smooth once they send a valid icon.
+                if r.hwnd == 0 || r.flags & NIF_ICON.0 == 0 || r.hicon == 0 {
+                    return None;
+                }
             }
             let i = at.unwrap_or_else(|| {
                 list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, pin_key: pin_key(r, by_guid), ..Default::default() });

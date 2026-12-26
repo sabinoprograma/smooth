@@ -126,6 +126,7 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    TitleWidth,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -531,6 +532,34 @@ impl State {
     }
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
+    }
+    pub fn clock_now(&self) -> String {
+        if !self.cfg.general.clock_seconds {
+            return self.clock(minutes(self.now));
+        }
+        let s = self.now.rem_euclid(86_400);
+        let (h, m, sec) = (s / 3600, (s % 3600) / 60, s % 60);
+        if self.h24() {
+            format!("{h:02}:{m:02}:{sec:02}")
+        } else {
+            let (h12, ap) = match h {
+                0 => (12, "AM"),
+                1..=11 => (h, "AM"),
+                12 => (12, "PM"),
+                _ => (h - 12, "PM"),
+            };
+            format!("{h12}:{m:02}:{sec:02} {ap}")
+        }
+    }
+    pub fn clock_sample(&self) -> String {
+        if !self.cfg.general.clock_seconds {
+            return self.clock(20 * 60);
+        }
+        if self.h24() {
+            "20:00:00".into()
+        } else {
+            "12:00:00 PM".into()
+        }
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())

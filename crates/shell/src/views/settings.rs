@@ -191,6 +191,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Phone => tr("Phone Link"),
         Island::ShowDesktop => tr("Show desktop"),
     }
 }
@@ -212,6 +213,7 @@ fn rows(l: &mut List, p: Page) {
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+            l.toggle(tr("Show seconds in clock"), tr("Display seconds next to hours and minutes on the bar"), cfg.general.clock_seconds, |c| c.general.clock_seconds ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
         }
         Page::Look => {
@@ -250,6 +252,11 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.toggle(tr("Compact bar"), tr("Less margin and tighter spacing for a slimmer bar"), cfg.bar.compact, |c| c.bar.compact ^= true);
+            l.pick(
+                tr("Island corners"),
+                "",
+                picks!(cfg.bar.corners, bar.corners; tr("Pill") => Corners::Pill, tr("Rounded") => Corners::Rounded, tr("Square") => Corners::Square),
+            );
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -326,6 +333,17 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             l.toggle(tr("Show open window titles"), tr("Display the title next to each open app on the bar"), cfg.bar.window_titles, |c| c.bar.window_titles ^= true);
+            l.toggle(tr("Never combine windows"), tr("Show each open window as its own button on the bar"), !cfg.bar.combine_windows, |c| c.bar.combine_windows ^= true);
+            if cfg.bar.window_titles {
+                if let Some(q) = l.row(tr("Window title width"), "", 250.0) {
+                    let w = cfg.bar.window_title_width.clamp(Bar::TITLE_WIDTH_MIN, Bar::TITLE_WIDTH_MAX);
+                    let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                    let range = Bar::TITLE_WIDTH_MAX - Bar::TITLE_WIDTH_MIN;
+                    l.ui.slider(slider, (w - Bar::TITLE_WIDTH_MIN) / range, None, tr("Window title width"), Slide::TitleWidth);
+                    let color = l.ui.c.text;
+                    l.ui.right(&format!("{} px", w as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                }
+            }
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));

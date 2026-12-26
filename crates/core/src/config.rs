@@ -56,6 +56,7 @@ choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
+choice!(Corners { Pill, Rounded, Square });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
 impl Size {
@@ -104,6 +105,7 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Tray,
+    Phone,
     ShowDesktop,
 }
 
@@ -121,6 +123,7 @@ impl Island {
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
+        Island::Phone,
         Island::ShowDesktop,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
@@ -158,6 +161,7 @@ pub struct General {
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
     pub clock: Clock,
+    pub clock_seconds: bool,
     pub week_starts_monday: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
@@ -212,8 +216,12 @@ pub struct Bar {
     pub window_titles: bool,
     /// Maximum width in dip for each open window title on the bar.
     pub window_title_width: f32,
+    /// Group multiple windows of the same app into one bar button (`false` = Never combine).
+    pub combine_windows: bool,
     /// Tighter margins, gaps and pill height for a slimmer bar.
     pub compact: bool,
+    /// Corner style for bar islands.
+    pub corners: Corners,
 }
 
 impl Bar {
@@ -233,6 +241,8 @@ impl Bar {
 impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
+    pub const TITLE_WIDTH_MIN: f32 = 60.0;
+    pub const TITLE_WIDTH_MAX: f32 = 240.0;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -324,6 +334,7 @@ impl Default for General {
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
+            clock_seconds: false,
             week_starts_monday: true,
             welcomed: false,
             updates: true,
@@ -369,7 +380,9 @@ impl Default for Bar {
             tray_show_all: false,
             window_titles: true,
             window_title_width: 130.0,
+            combine_windows: true,
             compact: false,
+            corners: Corners::Pill,
         }
     }
 }
