@@ -249,6 +249,7 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            l.toggle(tr("Compact bar"), tr("Less margin and tighter spacing for a slimmer bar"), cfg.bar.compact, |c| c.bar.compact ^= true);
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),

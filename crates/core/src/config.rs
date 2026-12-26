@@ -212,6 +212,8 @@ pub struct Bar {
     pub window_titles: bool,
     /// Maximum width in dip for each open window title on the bar.
     pub window_title_width: f32,
+    /// Tighter margins, gaps and pill height for a slimmer bar.
+    pub compact: bool,
 }
 
 impl Bar {
@@ -367,6 +369,7 @@ impl Default for Bar {
             tray_show_all: false,
             window_titles: true,
             window_title_width: 130.0,
+            compact: false,
         }
     }
 }

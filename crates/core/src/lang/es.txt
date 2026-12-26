@@ -564,3 +564,5 @@ Move left = Mover a la izquierda
 Move right = Mover a la derecha
 Phone Link panel = Panel de Enlace Móvil (Phone Link)
 Show device telemetry and recent phone activity beside Start = Muestra telemetría del teléfono y actividad reciente junto a Inicio
+Compact bar = Barra compacta
+Less margin and tighter spacing for a slimmer bar = Menos margen y espacio más ajustado para una barra más fina

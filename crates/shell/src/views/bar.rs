@@ -61,10 +61,13 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
+pub fn pill_rest(st: &State) -> f32 {
+    if st.cfg.bar.compact { H } else { PILL_H }
+}
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast => 62.0,
-        _ => PILL_H,
+        _ => pill_rest(st),
     }
 }
 pub fn draw(ui: &mut Ui, i: Island) {
@@ -259,10 +262,17 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     if pins.is_empty() {
         return;
     }
-    let step = if pins.len() > 8 { 28.0 } else { 32.0 };
+    let step = if st.cfg.bar.compact {
+        if pins.len() > 8 { 24.0 } else { 28.0 }
+    } else if pins.len() > 8 {
+        28.0
+    } else {
+        32.0
+    };
+    let pad = if st.cfg.bar.compact { 3.0 } else { 5.0 };
     let slots = ((ctx.w * 0.65 / step) as usize).max(2);
     let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
-    f.gap(5.0);
+    f.gap(pad);
     for &i in &pins[..visible] {
         let drag_key = st.tray[i].pin_key.clone();
         f.add(step, |ui, r| {
@@ -279,7 +289,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.spot(q, tr("In the background"), 11.0, Act::Open(What::Quick(Quick::Main)));
         });
     }
-    f.gap(5.0);
+    f.gap(pad);
 }
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {

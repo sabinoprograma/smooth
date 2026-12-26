@@ -563,3 +563,5 @@ Move left = Move left
 Move right = Move right
 Phone Link panel = Phone Link panel
 Show device telemetry and recent phone activity beside Start = Show device telemetry and recent phone activity beside Start
+Compact bar = Compact bar
+Less margin and tighter spacing for a slimmer bar = Less margin and tighter spacing for a slimmer bar
