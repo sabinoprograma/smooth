@@ -29,12 +29,22 @@ fn fit_tasks(st: &State, sh: &Shared, entries: &[bar::BarEntry], least: f32, roo
     }
     let avail = (room - least).max(0.0);
     let max_w = st.cfg.bar.window_title_width.clamp(bar::LABEL_MIN_W, 300.0);
-    let steps = [max_w, (max_w * 0.75).max(bar::LABEL_MIN_W), (max_w * 0.55).max(bar::LABEL_MIN_W), bar::LABEL_MIN_W];
-    for label_w in steps {
-        let total: f32 = entries.iter().map(|e| bar::entry_slot_width(st, sh, e, label_w)).sum();
-        if total <= avail {
-            return (entries.len(), label_w);
+    let total_at = |w: f32| -> f32 { entries.iter().map(|e| bar::entry_slot_width(st, sh, e, w)).sum() };
+    if total_at(max_w) <= avail {
+        return (entries.len(), max_w);
+    }
+    if total_at(bar::LABEL_MIN_W) <= avail {
+        // Binary-search the largest label width that fits all entries smoothly.
+        let (mut lo, mut hi) = (bar::LABEL_MIN_W, max_w);
+        for _ in 0..10 {
+            let mid = (lo + hi) * 0.5;
+            if total_at(mid) <= avail {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
+        return (entries.len(), lo.floor());
     }
     // Even at minimum label width not all entries fit: reserve one SLOT for the overflow button.
     let budget = (avail - bar::SLOT).max(0.0);
