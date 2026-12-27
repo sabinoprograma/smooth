@@ -576,3 +576,6 @@ Square = Square
 Never combine windows = Never combine windows
 Show each open window as its own button on the bar = Show each open window as its own button on the bar
 Window title width = Window title width
+Ignore this player = Ignore this player
+Ignored media players = Ignored media players
+Hidden from the pill = Hidden from the pill

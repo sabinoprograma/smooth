@@ -2,7 +2,7 @@
 use crate::image::{self, Pixels};
 use crate::Post;
 use std::sync::mpsc::{channel, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use windows::core::*;
 use windows::Foundation::TypedEventHandler;
@@ -223,6 +223,23 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     })
 }
 
+static IGNORED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Update the list of ignored media player AUMIDs/substrings.
+pub fn set_ignored(list: Vec<String>) {
+    if let Ok(mut g) = IGNORED.lock() {
+        *g = list;
+    }
+}
+
+fn is_ignored(app: &str) -> bool {
+    let low = app.to_lowercase();
+    IGNORED
+        .lock()
+        .map(|g| g.iter().any(|p| !p.is_empty() && low.contains(&p.to_lowercase())))
+        .unwrap_or(false)
+}
+
 pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -248,8 +265,9 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut sequence = 0;
         let mut all: Vec<Session> = vec![];
         loop {
+            let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
             if cmd == Cmd::Sessions {
-                all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
+                all = m.GetSessions().map(|v| v.into_iter().filter(|s| !is_ignored(&name(s))).collect()).unwrap_or_default();
                 // A stale preview click must never control a replacement session.
                 transports = all
                     .iter()
@@ -271,13 +289,16 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     post_players(players.clone());
                 }
             }
-            let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
             if cmd == Cmd::Other && all.len() > 1 {
                 let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
                 picked = Some(name(&all[(at + 1) % all.len()]));
             }
             if matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+                let chosen = picked
+                    .as_ref()
+                    .and_then(|p| all.iter().find(|s| name(s) == *p).cloned())
+                    .or_else(|| m.GetCurrentSession().ok().filter(|s| !is_ignored(&name(s))))
+                    .or_else(|| all.first().cloned());
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());

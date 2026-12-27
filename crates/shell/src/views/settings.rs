@@ -359,6 +359,13 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
+            if !cfg.home.ignored_media.is_empty() {
+                l.section(tr("Ignored media players"));
+                for id in &cfg.home.ignored_media {
+                    let k = id.clone();
+                    l.button(&st.app_name(id), tr("Hidden from the pill"), tr("Show again"), Act::Set(Rc::new(move |c| c.home.ignored_media.retain(|x| *x != k))));
+                }
+            }
         }
         Page::Search => {
             l.section(tr("Search"));

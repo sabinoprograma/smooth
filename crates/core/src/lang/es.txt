@@ -575,3 +575,6 @@ Square = Cuadrados
 Never combine windows = No combinar ventanas
 Show each open window as its own button on the bar = Muestra cada ventana abierta como su propio botón en la barra
 Window title width = Ancho de títulos de ventana
+Ignore this player = Ignorar este reproductor
+Ignored media players = Reproductores ignorados
+Hidden from the pill = Oculto del pill

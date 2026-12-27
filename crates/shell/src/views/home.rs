@@ -162,9 +162,25 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     a.cut_left(14.0);
     let mut top = a.cut_top(40.0);
+    {
+        let app_id = t.app.clone();
+        let b = top.cut_right(30.0);
+        ui.icon_button(
+            rect(b.x, b.y, 28.0, 28.0),
+            g::HIDE,
+            tr("Ignore this player"),
+            Act::Set(std::rc::Rc::new(move |c| {
+                if !c.home.ignored_media.iter().any(|x| x.eq_ignore_ascii_case(&app_id)) {
+                    c.home.ignored_media.push(app_id.clone());
+                }
+            })),
+        )
+        .tip = Some(tr("Ignore this player").into());
+    }
     if t.sources > 1 {
         let b = top.cut_right(30.0);
-        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other));
+        ui.icon_button(rect(b.x, b.y, 28.0, 28.0), g::CAST, tr("Another player"), Act::Media(smooth_platform::media::Cmd::Other))
+            .tip = Some(tr("Another player").into());
     }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);

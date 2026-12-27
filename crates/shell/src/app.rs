@@ -263,6 +263,8 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        media::set_ignored(st.cfg.home.ignored_media.clone());
+        st.refresh_phone();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -2191,6 +2193,10 @@ impl App {
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
+        }
+        if was.home.ignored_media != now.home.ignored_media {
+            media::set_ignored(now.home.ignored_media.clone());
+            let _ = self.to.media.send(media::Cmd::Sessions);
         }
         if was.bar.icons != now.bar.icons
             || was.bar.magnify != now.bar.magnify
