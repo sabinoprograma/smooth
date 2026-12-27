@@ -152,7 +152,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                     st.app_name(&e.id)
                 };
                 let act = match e.hwnd {
-                    Some(h) => Act::Window(h),
+                    Some(h) => Act::BarWindow(h),
                     None => Act::App(e.id.clone()),
                 };
                 let s = ui.spot(r, &label, 14.0, act);

@@ -172,6 +172,8 @@ pub enum Act {
     EndTask(String),
     EndProcess(u32),
     Window(isize),
+    /// Click on an ungrouped window button on the bar: activate or minimize if already active.
+    BarWindow(isize),
     ShowDesktop,
     CloseWindow(isize),
     Media(os::media::Cmd),
@@ -365,6 +367,8 @@ pub struct State {
     pub attention: HashSet<isize>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
+    /// Stable window order (creation order) so ungrouped bar buttons don't swap places on focus change.
+    pub win_order: Vec<isize>,
     pub taskbar_pins: Vec<String>,
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
@@ -458,6 +462,7 @@ impl State {
             agents: None,
             tasks: vec![],
             order: vec![],
+            win_order: vec![],
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),

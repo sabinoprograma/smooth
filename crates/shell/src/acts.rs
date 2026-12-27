@@ -128,6 +128,15 @@ impl App {
                 self.close(false);
                 wins::activate(h);
             }
+            Act::BarWindow(h) => {
+                self.close(false);
+                let away = self.st.wins.iter().any(|x| x.hwnd == h && x.minimized);
+                if h == self.st.active && !away {
+                    wins::minimize(h);
+                } else {
+                    wins::activate(h);
+                }
+            }
             Act::ShowDesktop => self.show_desktop(),
             Act::CloseWindow(h) => {
                 wins::close(h);

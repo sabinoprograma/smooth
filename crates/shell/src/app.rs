@@ -1436,6 +1436,12 @@ impl App {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
+        st.win_order.retain(|h| list.iter().any(|w| w.hwnd == *h));
+        for w in list.iter().rev() {
+            if !st.win_order.contains(&w.hwnd) {
+                st.win_order.push(w.hwnd);
+            }
+        }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.

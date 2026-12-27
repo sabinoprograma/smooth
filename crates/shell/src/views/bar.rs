@@ -529,10 +529,11 @@ pub fn bar_entries(st: &State, monitor: isize) -> Vec<BarEntry> {
         return tasks.into_iter().map(|t| BarEntry { id: t.id, hwnd: None, windows: t.windows }).collect();
     }
     let mut out = Vec::with_capacity(tasks.len());
-    for t in tasks {
+    for mut t in tasks {
         if t.windows.is_empty() {
             out.push(BarEntry { id: t.id, hwnd: None, windows: vec![] });
         } else {
+            t.windows.sort_by_key(|h| st.win_order.iter().position(|x| x == h).unwrap_or(usize::MAX));
             for h in t.windows {
                 out.push(BarEntry { id: t.id.clone(), hwnd: Some(h), windows: vec![h] });
             }
@@ -593,7 +594,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 ui.p.fill(btn, 11.0, c.card);
             }
             let act = match e.hwnd {
-                Some(h) => Act::Window(h),
+                Some(h) => Act::BarWindow(h),
                 None => Act::App(e.id.clone()),
             };
             let s = ui.spot(btn, &format!("{name}{open}"), 11.0, act);
