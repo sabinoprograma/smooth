@@ -14,11 +14,11 @@ use smooth_core::{rect, Rect};
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
-pub const V_SLOT: f32 = 38.0;
+pub const V_SLOT: f32 = 36.0;
 pub const LABEL_MIN_W: f32 = 52.0;
 
 pub fn v_width(st: &State) -> f32 {
-    if st.cfg.bar.compact { 40.0 } else { 44.0 }
+    if st.cfg.bar.compact { 46.0 } else { 50.0 }
 }
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
@@ -958,31 +958,31 @@ fn tray_v(f: &mut VFlow, st: &State, ctx: Ctx) {
     if pins.is_empty() {
         return;
     }
-    let step = if st.cfg.bar.compact {
-        if pins.len() > 8 { 24.0 } else { 28.0 }
-    } else if pins.len() > 8 {
-        26.0
-    } else {
-        30.0
-    };
-    let pad = if st.cfg.bar.compact { 4.0 } else { 6.0 };
-    let slots = ((ctx.h * 0.55 / step) as usize).max(2);
-    let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
+    let cols: usize = if pins.len() > 4 { 2 } else { 1 };
+    let row_h = if st.cfg.bar.compact { 22.0 } else { 25.0 };
+    let pad = if st.cfg.bar.compact { 5.0 } else { 6.0 };
+    let max_rows = ((ctx.h * 0.42 / row_h) as usize).max(2);
+    let max_icons = max_rows * cols;
+    let visible = if pins.len() > max_icons { max_icons.saturating_sub(1) } else { pins.len() };
     f.gap(pad);
-    for &i in &pins[..visible] {
-        let drag_key = st.tray[i].pin_key.clone();
-        f.add(step, |ui, r| {
-            super::quick::tray_icon(ui, i, r.center(r.w - 6.0, step));
-            if let Some(s) = ui.out.spots.last_mut() {
-                s.drag = Some(drag_key);
+    for chunk in pins[..visible].chunks(cols) {
+        let items: Vec<(usize, String)> = chunk.iter().map(|&i| (i, st.tray[i].pin_key.clone())).collect();
+        f.add(row_h, |ui, r| {
+            let inner = r.inset(3.0, 0.0);
+            let cells = inner.columns(items.len(), 0.0);
+            for ((i, drag_key), cell) in items.into_iter().zip(cells) {
+                super::quick::tray_icon(ui, i, cell.center(cell.w.min(22.0), row_h));
+                if let Some(s) = ui.out.spots.last_mut() {
+                    s.drag = Some(drag_key);
+                }
             }
         });
     }
     if visible < pins.len() {
-        f.add(26.0, |ui, r| {
-            let q = r.center(r.w - 6.0, 24.0);
-            ui.center(&format!("+{}", pins.len() - visible), q, 11.0, 600, ui.c.dim);
-            ui.spot(q, tr("In the background"), 9.0, Act::Open(What::Quick(Quick::Main)));
+        f.add(22.0, |ui, r| {
+            let q = r.center(r.w - 6.0, 20.0);
+            ui.center(&format!("+{}", pins.len() - visible), q, 10.5, 600, ui.c.dim);
+            ui.spot(q, tr("In the background"), 8.0, Act::Open(What::Quick(Quick::Main)));
         });
     }
     f.gap(pad);
@@ -1162,17 +1162,33 @@ fn island_v(f: &mut VFlow, st: &State, ctx: Ctx, i: Island) {
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
-                    f.icon(g::MIC, 12.0, c.warn, 18.0);
+                if !st.in_use.microphone.is_empty() || !st.in_use.camera.is_empty() {
+                    let mic = !st.in_use.microphone.is_empty();
+                    let cam = !st.in_use.camera.is_empty();
+                    f.add(16.0, |ui, r| {
+                        let cols = r.inset(4.0, 0.0).columns(mic as usize + cam as usize, 0.0);
+                        let mut k = 0;
+                        if mic {
+                            ui.p.icon(g::MIC, cols[k], 11.5, c.warn);
+                            k += 1;
+                        }
+                        if cam {
+                            ui.p.icon(g::CAMERA, cols[k], 11.5, c.good);
+                        }
+                    });
                 }
-                if !st.in_use.camera.is_empty() {
-                    f.icon(g::CAMERA, 12.0, c.good, 18.0);
-                }
-                f.icon(net_glyph(st), 14.0, if st.net.online { c.text } else { c.dim }, 20.0);
-                f.icon(volume_glyph(st), 14.0, if st.sound.muted { c.dim } else { c.text }, 20.0);
+                let net_g = net_glyph(st);
+                let net_c = if st.net.online { c.text } else { c.dim };
+                let vol_g = volume_glyph(st);
+                let vol_c = if st.sound.muted { c.dim } else { c.text };
+                f.add(20.0, |ui, r| {
+                    let cols = r.inset(4.0, 0.0).columns(2, 0.0);
+                    ui.p.icon(net_g, cols[0], 13.0, net_c);
+                    ui.p.icon(vol_g, cols[1], 13.0, vol_c);
+                });
                 if let Some(b) = &st.battery {
-                    f.icon(battery_glyph(b), 15.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text }, 18.0);
-                    f.center(&format!("{}%", b.percent), 10.0, 400, c.dim, 13.0);
+                    f.icon(battery_glyph(b), 14.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text }, 16.0);
+                    f.center(&format!("{}%", b.percent), 10.0, 400, c.dim, 12.0);
                 }
             });
             // Hyprland / Waybar-style vertical stacked clock (HH / MM / optional SS / date)
@@ -1187,14 +1203,13 @@ fn island_v(f: &mut VFlow, st: &State, ctx: Ctx, i: Island) {
             let mm = format!("{min:02}");
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock_now();
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.center(&hh, 14.0, 600, c.text, 16.0);
-                f.center(&mm, 14.0, 600, c.text, 16.0);
+                f.center(&hh, 14.0, 600, c.text, 15.0);
+                f.center(&mm, 14.0, 600, c.text, 15.0);
                 if st.cfg.general.clock_seconds {
-                    f.center(&format!("{sec:02}"), 10.5, 400, c.dim, 13.0);
+                    f.center(&format!("{sec:02}"), 10.5, 400, c.dim, 12.0);
                 }
-                f.gap(3.0);
-                f.center(weekday_short(day.weekday()), 10.0, 400, c.dim, 13.0);
-                f.center(&day.d.to_string(), 10.5, 600, c.dim, 13.0);
+                f.gap(2.0);
+                f.center(&format!("{} {}", weekday_short(day.weekday()), day.d), 10.0, 400, c.dim, 13.0);
             });
             f.gap(6.0);
             return;

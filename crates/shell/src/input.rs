@@ -288,10 +288,24 @@ impl App {
         self.hide_tip();
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
-        let rest = if calling { 1000 } else { 450 };
         let windows = match &spot {
-            Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
+            Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => {
+                self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone())
+            }
+            Some((Act::BarWindow(h), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => {
+                self.st.owner.get(h).cloned()
+            }
             _ => None,
+        };
+        // Snappy hover preview for open windows (especially helpful in vertical icon-only mode).
+        let rest = if calling {
+            1000
+        } else if windows.is_some() {
+            80
+        } else if matches!(hit, Some((_, Slot::Bar(Island::Apps), _))) && self.st.cfg.bar.edge.vertical() {
+            120
+        } else {
+            350
         };
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
@@ -300,7 +314,7 @@ impl App {
                 // From one app to the next without waiting.
                 (Some(_), Some(What::Windows(_))) => {
                     self.cancel(Tick::Unhover);
-                    self.after(Tick::Tip, 60);
+                    self.after(Tick::Tip, 30);
                 }
                 _ if over_it => self.cancel(Tick::Unhover),
                 _ => self.after(Tick::Unhover, 260),
@@ -330,13 +344,16 @@ impl App {
         }
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
         let mon = self.screens[n].m.id;
-        if let (Act::App(id), Slot::Bar(_)) = (&s.act, slot) {
-            if self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) {
-                if self.soft || self.shown.panel.is_none() {
-                    self.open_soft(What::Windows(id.clone()), mon, r);
-                }
-                return;
+        let preview_app = match (&s.act, slot) {
+            (Act::App(id), Slot::Bar(_)) if self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) => Some(id.clone()),
+            (Act::BarWindow(h), Slot::Bar(_)) => self.st.owner.get(h).cloned(),
+            _ => None,
+        };
+        if let Some(id) = preview_app {
+            if self.soft || self.shown.panel.is_none() {
+                self.open_soft(What::Windows(id), mon, r);
             }
+            return;
         }
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);
