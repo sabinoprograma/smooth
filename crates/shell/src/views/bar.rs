@@ -550,14 +550,16 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
         });
     }
     if f.down && visible > 4 {
+        f.gap(4.0);
         for pair in pins[..visible].chunks(2) {
-            f.add(22.0, |ui, r| {
-                let cols = r.inset(3.0, 0.0).columns(pair.len(), 0.0);
+            f.add(23.0, |ui, r| {
+                let cols = r.inset(3.0, 0.0).columns(pair.len(), 3.0);
                 for (&i, cell_r) in pair.iter().zip(cols) {
-                    super::quick::tray_icon(ui, i, cell_r.center(cell_r.w.min(22.0), 22.0));
+                    super::quick::tray_icon_sized(ui, i, cell_r.center(cell_r.w, 22.0), 13.5);
                 }
             });
         }
+        f.gap(4.0);
     } else {
         let step = if f.down { 26.0 } else { 26.0 };
         for &i in &pins[..visible] {
