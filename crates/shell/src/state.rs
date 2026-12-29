@@ -59,7 +59,7 @@ pub enum Quick {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
-    App(String),
+    App(String, Option<isize>),
     StartApp(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),

@@ -164,7 +164,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                     None => Act::App(e.id.clone()),
                 };
                 let s = ui.spot(r, &label, 14.0, act);
-                s.alt = Act::Open(What::Menu(Menu::App(e.id.clone())));
+                s.alt = Act::Open(What::Menu(Menu::App(e.id.clone(), e.hwnd)));
                 s.tip = Some(label.clone());
                 let key = st.cfg.bar.icons.get(&e.id).unwrap_or(&e.id);
                 ui.picture(&IconRef::App(key.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));

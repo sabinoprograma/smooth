@@ -614,7 +614,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 None => Act::App(e.id.clone()),
             };
             let s = ui.spot(btn, &format!("{name}{open}"), 11.0, act);
-            s.alt = Act::Open(What::Menu(Menu::App(e.id.clone())));
+            s.alt = Act::Open(What::Menu(Menu::App(e.id.clone(), e.hwnd)));
             s.tip = Some(if show_title { title.clone() } else { name.clone() });
             let sprite_key = match e.hwnd {
                 Some(h) => format!("{}#{h}", e.id),
@@ -1018,7 +1018,7 @@ fn apps_v(f: &mut VFlow, st: &State, ctx: Ctx) {
                 None => Act::App(e.id.clone()),
             };
             let s = ui.spot(btn, &format!("{name}{open}"), 10.0, act);
-            s.alt = Act::Open(What::Menu(Menu::App(e.id.clone())));
+            s.alt = Act::Open(What::Menu(Menu::App(e.id.clone(), e.hwnd)));
             s.tip = Some(title);
             let sprite_key = match e.hwnd {
                 Some(h) => format!("{}#{h}", e.id),
