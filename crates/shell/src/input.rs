@@ -310,8 +310,18 @@ impl App {
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
-                (Some((a, ah)), Some(What::Windows(b, bh))) if a == b && ah == bh => self.cancel(Tick::Unhover),
-                // From one app or window to the next without waiting.
+                (Some((a, ah)), Some(What::Windows(b, bh))) if a == b => {
+                    let changed = *ah != *bh;
+                    self.cancel(Tick::Unhover);
+                    if changed {
+                        let next = What::Windows(a.clone(), *ah);
+                        if let Some(p) = &mut self.shown.panel {
+                            p.what = next;
+                        }
+                        self.dirty |= topic::APPS;
+                    }
+                }
+                // From one app to the next without waiting.
                 (Some(_), Some(What::Windows(..))) => {
                     self.cancel(Tick::Unhover);
                     self.after(Tick::Tip, 30);

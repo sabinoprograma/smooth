@@ -20,8 +20,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
         What::Weather => (400.0, 376.0),
-        What::Windows(id, only) => {
-            let n = window_list(st, id, *only, ctx.monitor).len().max(1);
+        What::Windows(id, _) => {
+            let n = st.windows_on(id, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
@@ -481,18 +481,10 @@ fn preview_player<'a>(st: &'a State, id: &str) -> Option<&'a Player> {
     (matches.next().is_none() && (p.can_prev || p.can_play_pause || p.can_next)).then_some(p)
 }
 
-fn window_list<'a>(st: &'a State, id: &str, only: Option<isize>, monitor: isize) -> Vec<&'a Win> {
-    let mut list = st.windows_on(id, monitor);
-    if let Some(h) = only {
-        list.retain(|w| w.hwnd == h);
-    }
-    list
-}
-
-/// All windows of one app (or one specific window when ungrouped), as live pictures.
-fn app_windows(ui: &mut Ui, id: &str, only: Option<isize>) {
+/// All windows of one app, as live pictures. `hovered` highlights the card matching the hovered bar button.
+fn app_windows(ui: &mut Ui, id: &str, hovered: Option<isize>) {
     let (st, c) = (ui.st, ui.c);
-    let list = window_list(st, id, only, ui.ctx.monitor);
+    let list = st.windows_on(id, ui.ctx.monitor);
     let mut area = ui.p.area();
     let player = preview_player(st, id);
     if let Some(p) = player {
@@ -508,6 +500,9 @@ fn app_windows(ui: &mut Ui, id: &str, only: Option<isize>) {
         let on = w.hwnd == st.active;
         if on {
             ui.p.fill(r, 15.0, c.accent.alpha(0.18));
+        }
+        if hovered == Some(w.hwnd) {
+            ui.out.ring = Some((r, 15.0));
         }
         ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
         preview(ui, w, r, true, player);
