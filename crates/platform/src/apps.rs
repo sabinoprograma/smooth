@@ -50,6 +50,9 @@ fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
         .map(|(mut a, args)| {
             let t = a.target.to_lowercase();
             if args && (t.starts_with(&windows) || plain.contains(&t)) {
+                if a.place.is_empty() && a.target.contains(":\\") {
+                    a.place = a.target.clone();
+                }
                 a.target.clear();
             }
             a
@@ -73,12 +76,16 @@ pub fn installed() -> Vec<App> {
                 let Some(i) = one[0].take() else { break };
                 let Ok(id) = i.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) else { continue };
                 let Ok(name) = i.GetDisplayName(SIGDN_NORMALDISPLAY) else { continue };
+                let fs_path = i.GetDisplayName(SIGDN_FILESYSPATH).ok().map(take).unwrap_or_default();
                 let i = i.cast::<IShellItem2>().ok();
                 let get = |k| i.as_ref().map(|i| prop(i, k)).unwrap_or_default();
                 let mut a = App { id: take(id), name: take(name), target: get(&PKEY_Link_TargetParsingPath), ..Default::default() };
                 if a.id.contains('!') {
                     a.place = get(&PACKAGE_PLACE);
                     a.remove = removable(get(&PACKAGE_NAME));
+                }
+                if a.target.is_empty() && a.place.is_empty() && fs_path.contains(":\\") {
+                    a.place = fs_path;
                 }
                 out.push((a, !get(&PKEY_Link_Arguments).is_empty()));
             }
@@ -98,7 +105,12 @@ pub fn installed() -> Vec<App> {
         let own = a.target.get(1..3) == Some(":\\") && !a.target.to_lowercase().starts_with(&windows);
         a.remove = match (a.id.strip_prefix(STEAM), entries.find(&a.name, if own { &a.target } else { "" })) {
             (Some(n), _) => Remove::Steam(n.into()),
-            (_, Some(e)) => Remove::Entry(e.clone()),
+            (_, Some(e)) => {
+                if a.target.is_empty() && a.place.is_empty() && e.place.contains(":\\") {
+                    a.place = e.place.clone();
+                }
+                Remove::Entry(e.clone())
+            }
             _ if own => Remove::List,
             _ => Remove::No,
         };
