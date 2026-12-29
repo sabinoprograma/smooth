@@ -20,8 +20,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
     let max = ctx.h - 90.0;
     match w {
         What::Weather => (400.0, 376.0),
-        What::Windows(id) => {
-            let n = st.windows_on(id, ctx.monitor).len().max(1);
+        What::Windows(id, only) => {
+            let n = window_list(st, id, *only, ctx.monitor).len().max(1);
             let cols = n.min(4) as f32;
             let keys = if preview_player(st, id).is_some() { TRANSPORT } else { 0.0 };
             (cols * 236.0 + 20.0, (n.div_ceil(4) as f32 * 176.0 + 20.0 + keys).min(max))
@@ -58,7 +58,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     let mut a = ui.p.area().inset(PAD, PAD);
     let i = match w {
         What::Weather => return weather(ui, a),
-        What::Windows(id) => return app_windows(ui, id),
+        What::Windows(id, only) => return app_windows(ui, id, *only),
         What::Carried(h) => {
             if let Some(w) = st.wins.iter().find(|w| w.hwnd == *h) {
                 preview(ui, w, ui.p.area(), false, None);
@@ -170,7 +170,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.picture(&IconRef::App(key.clone()), rect(r.cx() - 18.0, r.y + 12.0, 36.0, 36.0));
                 ui.center(&label, rect(r.x + 4.0, r.bottom() - 26.0, r.w - 8.0, 18.0), 11.5, 400, c.text);
                 if !e.windows.is_empty() {
-                    let alert = e.windows.iter().any(|w| st.attention.contains(w));
+                    let alert = st.alert(&e.id, &e.windows);
                     let col = if alert { c.warn } else { c.accent };
                     ui.p.fill(rect(r.cx() - 3.0, r.y + 51.0, 6.0, 3.0), 1.5, col);
                 }
@@ -481,10 +481,18 @@ fn preview_player<'a>(st: &'a State, id: &str) -> Option<&'a Player> {
     (matches.next().is_none() && (p.can_prev || p.can_play_pause || p.can_next)).then_some(p)
 }
 
-/// All windows of one app, as live pictures.
-fn app_windows(ui: &mut Ui, id: &str) {
+fn window_list<'a>(st: &'a State, id: &str, only: Option<isize>, monitor: isize) -> Vec<&'a Win> {
+    let mut list = st.windows_on(id, monitor);
+    if let Some(h) = only {
+        list.retain(|w| w.hwnd == h);
+    }
+    list
+}
+
+/// All windows of one app (or one specific window when ungrouped), as live pictures.
+fn app_windows(ui: &mut Ui, id: &str, only: Option<isize>) {
     let (st, c) = (ui.st, ui.c);
-    let list = st.windows_on(id, ui.ctx.monitor);
+    let list = window_list(st, id, only, ui.ctx.monitor);
     let mut area = ui.p.area();
     let player = preview_player(st, id);
     if let Some(p) = player {
@@ -619,7 +627,7 @@ mod tests {
     fn preview_reserves_one_row_per_app_and_respects_screen_height() {
         let mut st = example();
         let mut ctx = Ctx { w: 1366.0, h: 768.0, monitor: 1, apps: 1, label_w: 0.0 };
-        let what = What::Windows("Player".into());
+        let what = What::Windows("Player".into(), None);
         let height = size(&st, ctx, &what).1;
         st.cfg.home.media = false;
         assert_eq!(height, size(&st, ctx, &what).1 + TRANSPORT);

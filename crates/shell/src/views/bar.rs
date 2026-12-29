@@ -602,7 +602,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(slot_w, |ui, r| {
             let name = st.app_name(&e.id);
             let on = e.windows.contains(&st.active);
-            let alert = e.windows.iter().any(|w| st.attention.contains(w));
+            let alert = st.alert(&e.id, &e.windows);
             let title = if show_title { entry_title(st, e) } else { name.clone() };
             let open = if e.windows.is_empty() { String::new() } else { format!(", {}", plural(e.windows.len() as u64, "window", "windows")) };
             let btn = if show_title { r.inset(2.0, 3.0) } else { r.center(38.0, 34.0) };
@@ -1006,7 +1006,7 @@ fn apps_v(f: &mut VFlow, st: &State, ctx: Ctx) {
         f.add(V_SLOT, |ui, r| {
             let name = st.app_name(&e.id);
             let on = e.windows.contains(&st.active);
-            let alert = e.windows.iter().any(|w| st.attention.contains(w));
+            let alert = st.alert(&e.id, &e.windows);
             let title = if !e.windows.is_empty() { entry_title(st, e) } else { name.clone() };
             let open = if e.windows.is_empty() { String::new() } else { format!(", {}", plural(e.windows.len() as u64, "window", "windows")) };
             let btn = r.center(r.w - 6.0, 34.0);

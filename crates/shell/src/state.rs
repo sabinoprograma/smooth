@@ -37,8 +37,8 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
-    /// The windows of one app.
-    Windows(String),
+    /// The windows of one app (or one specific window when ungrouped).
+    Windows(String, Option<isize>),
     /// One of them, taken from there by the pointer.
     Carried(isize),
     Menu(Menu),
@@ -707,8 +707,8 @@ impl State {
         }
     }
     /// Does a program want the user?
-    pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+    pub fn alert(&self, id: &str, windows: &[isize]) -> bool {
+        windows.iter().any(|w| self.attention.contains(w)) || !windows.is_empty() && self.t3().is_some_and(|a| a.id == id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

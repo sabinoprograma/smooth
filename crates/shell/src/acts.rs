@@ -49,7 +49,7 @@ impl App {
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::Open(w) => {
-                let from = matches!(w, What::Windows(_)).then_some(at.from);
+                let from = matches!(w, What::Windows(..)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
@@ -63,7 +63,7 @@ impl App {
             Act::Close => self.close(true),
 
             Act::App(id) => self.app(&id, at.monitor),
-            Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
+            Act::Windows(id) => self.open(What::Windows(id, None), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
             Act::NewWindow(id) => self.launch(id, false),
@@ -130,10 +130,17 @@ impl App {
             }
             Act::BarWindow(h) => {
                 self.close(false);
+                let sprite = self.st.owner.get(&h).map(|id| format!("{id}#{h}"));
                 let away = self.st.wins.iter().any(|x| x.hwnd == h && x.minimized);
                 if h == self.st.active && !away {
+                    if let Some(k) = sprite.as_deref() {
+                        self.poke(k, Poke::Dip);
+                    }
                     wins::minimize(h);
                 } else {
+                    if let Some(k) = sprite.as_deref() {
+                        self.poke(k, Poke::Hop(STEP));
+                    }
                     wins::activate(h);
                 }
             }
@@ -141,6 +148,10 @@ impl App {
             Act::CloseWindow(h) => {
                 wins::close(h);
                 self.st.wins.retain(|x| x.hwnd != h);
+                self.st.win_order.retain(|x| *x != h);
+                for t in &mut self.st.tasks {
+                    t.windows.retain(|x| *x != h);
+                }
                 self.st.switch.retain(|x| *x != h);
                 self.switch_all.retain(|x| *x != h);
                 self.st.selected = self.st.selected.min(self.st.switch.len().saturating_sub(1));

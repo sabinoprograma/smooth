@@ -160,7 +160,7 @@ impl App {
                         self.grab = Grab::Island(i);
                         self.drag_island(n, i, x, y);
                     }
-                    (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
+                    (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(..))) => {
                         let (place, px, py) = (*place, *px, *py);
                         let Some((Act::Window(win), r)) = self.screens[n].spot(Slot::Pop, place).map(|(s, r)| (s.act.clone(), r)) else { return };
                         let home = self.screens[n].nest(&self.st).unwrap_or_default();
@@ -290,10 +290,10 @@ impl App {
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let windows = match &spot {
             Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => {
-                self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone())
+                self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| (t.id.clone(), None))
             }
             Some((Act::BarWindow(h), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => {
-                self.st.owner.get(h).cloned()
+                self.st.owner.get(h).map(|id| (id.clone(), Some(*h)))
             }
             _ => None,
         };
@@ -310,9 +310,9 @@ impl App {
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
-                (Some(a), Some(What::Windows(b))) if a == b => self.cancel(Tick::Unhover),
-                // From one app to the next without waiting.
-                (Some(_), Some(What::Windows(_))) => {
+                (Some((a, ah)), Some(What::Windows(b, bh))) if a == b && ah == bh => self.cancel(Tick::Unhover),
+                // From one app or window to the next without waiting.
+                (Some(_), Some(What::Windows(..))) => {
                     self.cancel(Tick::Unhover);
                     self.after(Tick::Tip, 30);
                 }
@@ -345,13 +345,13 @@ impl App {
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
         let mon = self.screens[n].m.id;
         let preview_app = match (&s.act, slot) {
-            (Act::App(id), Slot::Bar(_)) if self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) => Some(id.clone()),
-            (Act::BarWindow(h), Slot::Bar(_)) => self.st.owner.get(h).cloned(),
+            (Act::App(id), Slot::Bar(_)) if self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) => Some((id.clone(), None)),
+            (Act::BarWindow(h), Slot::Bar(_)) => self.st.owner.get(h).map(|id| (id.clone(), Some(*h))),
             _ => None,
         };
-        if let Some(id) = preview_app {
+        if let Some((id, only)) = preview_app {
             if self.soft || self.shown.panel.is_none() {
-                self.open_soft(What::Windows(id), mon, r);
+                self.open_soft(What::Windows(id, only), mon, r);
             }
             return;
         }
@@ -473,7 +473,25 @@ impl App {
                 }
                 let at = At { monitor, slot, from, x, y };
                 match button {
-                    Button::Left => self.act(spot.act, at),
+                    Button::Left => {
+                        let shift = win::held(VK_SHIFT);
+                        let ctrl = win::held(VK_CONTROL);
+                        let act = if shift && slot == Slot::Bar(Island::Apps) {
+                            let app_id = match &spot.act {
+                                Act::App(id) => Some(id.clone()),
+                                Act::BarWindow(h) => self.st.owner.get(h).cloned(),
+                                _ => None,
+                            };
+                            match app_id {
+                                Some(id) if ctrl => Act::Admin(id),
+                                Some(id) => Act::NewWindow(id),
+                                None => spot.act,
+                            }
+                        } else {
+                            spot.act
+                        };
+                        self.act(act, at);
+                    }
                     Button::Right => {
                         // The menu is about this one, so the card next to the results should be too.
                         if let Act::Result(i) = spot.act {
@@ -496,6 +514,11 @@ impl App {
                         Act::App(id) if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.middle_click_closes => self.act(Act::CloseApp(id), at),
                         Act::App(id) => self.act(Act::NewWindow(id), at),
                         Act::BarWindow(w) if self.st.cfg.bar.middle_click_closes => self.act(Act::CloseWindow(w), at),
+                        Act::BarWindow(w) => {
+                            if let Some(id) = self.st.owner.get(&w).cloned() {
+                                self.act(Act::NewWindow(id), at);
+                            }
+                        }
                         Act::Window(w) => self.act(Act::CloseWindow(w), at),
                         _ => {}
                     },
@@ -1148,8 +1171,15 @@ impl App {
             Key::App(n, new) => {
                 // Counted along the bar of the main screen, whatever the others show.
                 let at = At { monitor: self.st.main, ..self.keyboard() };
-                if let Some(id) = self.st.tasks_on(at.monitor).get(n).map(|t| t.id.clone()) {
-                    self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, at);
+                if let Some(e) = crate::views::bar::bar_entries(&self.st, at.monitor).get(n).cloned() {
+                    let act = if new {
+                        Act::NewWindow(e.id)
+                    } else if let Some(h) = e.hwnd {
+                        Act::BarWindow(h)
+                    } else {
+                        Act::App(e.id)
+                    };
+                    self.act(act, at);
                 }
             }
             Key::VolumeUp => self.volume(2),

@@ -1447,7 +1447,7 @@ impl App {
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
-        if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
+        if matches!(self.panel(), Some(What::Windows(id, only)) if only.map_or(!self.st.owner.values().any(|o| o == id), |h| !self.st.wins.iter().any(|w| w.hwnd == h))) {
             self.close(!self.soft);
         }
         if let Some(p) = &self.passing {
@@ -1655,7 +1655,7 @@ impl App {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
-            What::Windows(_) => Island::Apps,
+            What::Windows(..) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
