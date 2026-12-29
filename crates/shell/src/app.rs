@@ -1494,7 +1494,10 @@ impl App {
         let ours = self.st.cfg.general.replace_taskbar && !self.run.trial && self.visible && !self.game;
         let at = |w: &wins::Win| {
             let monitor = if self.st.cfg.bar.all_screens { w.monitor } else { self.st.main };
-            let icon = self.screens.iter().find(|s| s.m.id == monitor)?.icon(self.st.owner.get(&w.hwnd)?)?;
+            let screen = self.screens.iter().find(|s| s.m.id == monitor)?;
+            let owner = self.st.owner.get(&w.hwnd)?;
+            let key = self.st.icon_of(owner, w.hwnd);
+            let icon = screen.icon(&key).or_else(|| screen.icon(owner)).or_else(|| screen.apps_fallback())?;
             Some((w.hwnd, icon))
         };
         win::aim(self.st.wins.iter().filter(|_| ours).filter_map(at).collect());

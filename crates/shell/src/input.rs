@@ -2236,7 +2236,7 @@ impl App {
         let mon = self.screens[n].m.id;
         let target = match self.screens[n].hit(&self.st, x, y) {
             Some((Slot::Bar(Island::Apps), Some(place))) => match self.screens[n].spot(Slot::Bar(Island::Apps), place).map(|(s, _)| s.act.clone()) {
-                Some(Act::Window(w)) => Some(w),
+                Some(Act::Window(w)) | Some(Act::One(_, w)) => Some(w),
                 Some(Act::App(id)) => self.st.windows_on(&id, mon).first().map(|w| w.hwnd),
                 _ => None,
             },
