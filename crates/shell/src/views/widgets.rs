@@ -720,6 +720,9 @@ fn app_windows(ui: &mut Ui, id: &str) {
         if on {
             ui.chosen(r, 15.0, 0.18);
         }
+        if st.hovered_win == Some(w.hwnd) {
+            ui.out.ring = Some((r, 15.0));
+        }
         ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
         preview(ui, w, r, true, player);
     }

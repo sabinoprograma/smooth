@@ -527,12 +527,34 @@ impl App {
         }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
-        let windows = match &spot {
-            Some((Act::App(id), _)) => hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
-            _ => None,
+        let (windows, hovered_win) = match &spot {
+            Some((Act::App(id), _)) => (
+                hit.filter(|h| matches!(h.1, Slot::Bar(_))).and_then(|h| self.index(h.0)).filter(|n| self.st.previewed(id, self.screens[*n].m.id)).map(|_| id.clone()),
+                None,
+            ),
+            Some((Act::One(id, hwnd), _)) if self.st.cfg.bar.previews != smooth_core::config::Previews::Never => (
+                hit.filter(|h| matches!(h.1, Slot::Bar(_))).map(|_| id.clone()),
+                Some(*hwnd),
+            ),
+            _ => (None, None),
         };
-        // The pictures of its windows are what one points at an app for.
-        let rest = if calling { 1000 } else { [450, 250][windows.is_some() as usize] };
+        let win_changed = self.st.hovered_win != hovered_win;
+        if win_changed {
+            self.st.hovered_win = hovered_win;
+            if matches!(self.panel(), Some(What::Windows(_))) {
+                self.dirty |= topic::APPS;
+            }
+        }
+        // Snappy hover previews and app tooltips for fast navigation (especially on vertical bars).
+        let rest = if calling {
+            1000
+        } else if windows.is_some() {
+            80
+        } else if matches!(hit, Some((_, Slot::Bar(Island::Apps), _))) {
+            110
+        } else {
+            350
+        };
         if self.soft {
             let over_it = matches!(hit, Some((_, s, _)) if s == Slot::Pop || matches!(s, Slot::Bar(i) if self.panel().and_then(crate::overlay::panel_owner) == Some(i)));
             match (&windows, self.panel()) {
@@ -540,7 +562,7 @@ impl App {
                 // From one app to the next without waiting.
                 (Some(_), Some(What::Windows(_))) => {
                     self.cancel(Tick::Unhover);
-                    self.after(Tick::Tip, 60);
+                    self.after(Tick::Tip, 30);
                 }
                 _ if over_it => self.cancel(Tick::Unhover),
                 _ => self.after(Tick::Unhover, 260),
@@ -601,13 +623,17 @@ impl App {
             }
             return;
         }
-        if let (Act::App(id), Slot::Bar(_)) = (&s.act, slot) {
-            if self.st.previewed(id, mon) {
-                if self.soft || self.shown.panel.is_none() {
-                    self.open_soft(What::Windows(id.clone()), mon, r);
-                }
-                return;
+        let preview_id = match (&s.act, slot) {
+            (Act::App(id), Slot::Bar(_)) if self.st.previewed(id, mon) => Some((id.clone(), None)),
+            (Act::One(id, hwnd), Slot::Bar(_)) if self.st.cfg.bar.previews != smooth_core::config::Previews::Never => Some((id.clone(), Some(*hwnd))),
+            _ => None,
+        };
+        if let Some((id, hwnd)) = preview_id {
+            self.st.hovered_win = hwnd;
+            if self.soft || self.shown.panel.is_none() {
+                self.open_soft(What::Windows(id), mon, r);
             }
+            return;
         }
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);

@@ -741,6 +741,8 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub phone: Option<smooth_core::phone::PhoneLink>,
+    /// Window currently hovered on the bar (highlights its card in `What::Windows`).
+    pub hovered_win: Option<isize>,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -941,6 +943,7 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             phone: None,
+            hovered_win: None,
             timer: None,
             tab: Tab::Stash,
             day: Date::of(now),
