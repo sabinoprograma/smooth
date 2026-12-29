@@ -633,9 +633,14 @@ impl App {
         let id = id.clone();
         let vert = self.st.cfg.bar.edge.vertical();
         let scale = self.screens[n].scale;
+        let hwnd = id.strip_prefix("win:").and_then(|s| s.parse::<isize>().ok());
+        let sprite_key = match hwnd {
+            Some(h) => self.st.owner.get(&h).map(|o| format!("{o}#{h}")).unwrap_or_else(|| id.clone()),
+            None => id.clone(),
+        };
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| {
-            s.page.held = Some(id.clone());
-            if vert { s.page.carry_v(&id, y - s.rect.y, scale) } else { s.page.carry(&id, x - s.rect.x, scale) }
+            s.page.held = Some(sprite_key.clone());
+            if vert { s.page.carry_v(&sprite_key, y - s.rect.y, scale) } else { s.page.carry(&sprite_key, x - s.rect.x, scale) }
         });
         // The others make room.
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
@@ -650,10 +655,33 @@ impl App {
         let pos = if vert { y } else { x };
         let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, pos);
         if to != from {
-            let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
-            if let (Some(a), Some(b)) = (place(&self.st, &id), place(&self.st, &centres[to].0)) {
-                move_item(&mut self.st.order, a, b);
-                self.windows();
+            let target = &centres[to].0;
+            let target_hwnd = target.strip_prefix("win:").and_then(|s| s.parse::<isize>().ok());
+            if let (Some(h1), Some(h2)) = (hwnd, target_hwnd) {
+                let o1 = self.st.owner.get(&h1).cloned();
+                let o2 = self.st.owner.get(&h2).cloned();
+                if o1.is_some() && o1 == o2 {
+                    if let (Some(a), Some(b)) = (self.st.win_order.iter().position(|w| *w == h1), self.st.win_order.iter().position(|w| *w == h2)) {
+                        move_item(&mut self.st.win_order, a, b);
+                        self.dirty |= topic::APPS;
+                    }
+                    return;
+                }
+            }
+            let app_of = |key: &str, h: Option<isize>| -> Option<String> {
+                match h {
+                    Some(w) => self.st.owner.get(&w).cloned(),
+                    None => Some(key.to_string()),
+                }
+            };
+            if let (Some(k1), Some(k2)) = (app_of(&id, hwnd), app_of(target, target_hwnd)) {
+                let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
+                if let (Some(a), Some(b)) = (place(&self.st, &k1), place(&self.st, &k2)) {
+                    if a != b {
+                        move_item(&mut self.st.order, a, b);
+                        self.windows();
+                    }
+                }
             }
         }
     }
@@ -717,6 +745,17 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        if matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Workspaces))) {
+            let cur = self.st.desktops.current;
+            let count = self.st.desktops.count;
+            if count > 1 {
+                let next = if delta > 0 { cur.saturating_sub(1) } else { (cur + 1).min(count - 1) };
+                if next != cur {
+                    self.act(Act::Workspace(next), self.keyboard());
+                }
+            }
+            return;
+        }
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if bar {
             // Fine wheels send many small steps.
@@ -1360,20 +1399,46 @@ impl App {
                 self.last = (sx, sy);
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].desktop_point(sx, sy);
-                let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
+                let hit = self.screens[n].hit(&self.st, x, y);
+                let on_pill = matches!(hit, Some((Slot::Bar(Island::Pill), _)));
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
                         self.open_soft(What::Home, m, r);
                     }
                 }
+                let mon = self.screens[n].m.id;
+                let target = match hit {
+                    Some((Slot::Bar(Island::Apps), Some(place))) => {
+                        match self.screens[n].spot(Slot::Bar(Island::Apps), place).map(|(s, _)| s.act.clone()) {
+                            Some(Act::BarWindow(w)) => Some(w),
+                            Some(Act::App(id)) => self.st.windows_on(&id, mon).first().map(|w| w.hwnd),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if target != self.drag_over {
+                    self.drag_over = target;
+                    if target.is_some() {
+                        self.later(Tick::DragRaise, 400);
+                    } else {
+                        self.cancel(Tick::DragRaise);
+                    }
+                }
                 self.cancel(Tick::Unhover);
             }
-            None => self.after(Tick::Unhover, 350),
+            None => {
+                self.drag_over = None;
+                self.cancel(Tick::DragRaise);
+                self.after(Tick::Unhover, 350);
+            }
         }
     }
     pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        self.drag_over = None;
+        self.cancel(Tick::DragRaise);
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {

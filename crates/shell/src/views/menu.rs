@@ -136,6 +136,17 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             rows
         }
+        Menu::Workspaces => {
+            let mut rows = vec![
+                i(g::ADD, tr("New desktop"), Act::WorkspaceNew),
+                i(g::APPS, tr("Task View"), Act::TaskView),
+            ];
+            if st.desktops.count > 1 {
+                rows.push(None);
+                rows.push(bad(g::CLOSE, tr("Close desktop"), Act::WorkspaceClose));
+            }
+            rows
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

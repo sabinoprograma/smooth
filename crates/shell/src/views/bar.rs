@@ -15,6 +15,16 @@ pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 pub const V_SLOT: f32 = 36.0;
+pub const V_SLOT_MIN: f32 = 28.0;
+
+/// Adaptive vertical slot height (passed via `ctx.label_w` in vertical mode).
+pub fn v_slot(ctx: Ctx) -> f32 {
+    if ctx.label_w >= V_SLOT_MIN && ctx.label_w <= V_SLOT {
+        ctx.label_w
+    } else {
+        V_SLOT
+    }
+}
 pub const LABEL_MIN_W: f32 = 52.0;
 
 pub fn v_width(st: &State) -> f32 {
@@ -160,6 +170,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Phone => w("Phone Link"),
+        Island::Workspaces => None,
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -515,6 +526,33 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             f.sized(&text, "100%", 13.0, 600, if connected { c.text } else { c.dim });
         }
+        Island::Workspaces => {
+            f.gap(-6.0);
+            let count = st.desktops.count.clamp(1, 9);
+            for idx in 0..count {
+                let active = idx == st.desktops.current;
+                let label = format!("{}", idx + 1);
+                let tip = st.desktops.names.get(idx).cloned().unwrap_or_else(|| label.clone());
+                f.add(24.0, |ui, r| {
+                    let q = r.center(22.0, 22.0);
+                    ui.p.fill(q, 11.0, if active { c.accent } else { c.track });
+                    ui.center(&label, q, 11.5, if active { 700 } else { 500 }, if active { c.on_accent } else { c.dim });
+                    let s = ui.spot(q, &tip, 11.0, Act::Workspace(idx));
+                    s.alt = Act::Open(What::Menu(Menu::Workspaces));
+                    s.tip = Some(tip);
+                });
+                f.gap(3.0);
+            }
+            f.add(22.0, |ui, r| {
+                let q = r.center(20.0, 20.0);
+                ui.p.icon(g::ADD, q, 10.5, c.dim);
+                let s = ui.spot(q, tr("New desktop"), 10.0, Act::WorkspaceNew);
+                s.alt = Act::Open(What::Menu(Menu::Workspaces));
+                s.tip = Some(tr("New desktop").into());
+            });
+            f.gap(8.0);
+            return;
+        }
         _ => {}
     }
     f.gap(14.0);
@@ -620,9 +658,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(h) => format!("{}#{h}", e.id),
                 None => e.id.clone(),
             };
-            if e.hwnd.is_none() {
-                s.drag = Some(e.id.clone());
-            }
+            s.drag = Some(match e.hwnd {
+                Some(h) => format!("win:{h}"),
+                None => e.id.clone(),
+            });
             s.pic = Some(sprite_key.clone());
             let icon_rect = if show_title {
                 rect(r.x + 8.0, r.cy() - icon / 2.0 - 1.0, icon, icon)
@@ -990,11 +1029,13 @@ fn tray_v(f: &mut VFlow, st: &State, ctx: Ctx) {
 
 fn apps_v(f: &mut VFlow, st: &State, ctx: Ctx) {
     let c = f.c;
-    let icon = st.cfg.bar.icon_size.min(f.w - 14.0);
+    let slot = v_slot(ctx);
+    let btn_h = (slot - 2.0).min(34.0);
+    let icon = st.cfg.bar.icon_size.min(slot - 7.0).min(f.w - 14.0).max(16.0);
     let is_left = st.cfg.bar.edge == smooth_core::config::Edge::Left;
     f.gap(5.0);
-    f.add(V_SLOT, |ui, r| {
-        let a = r.center(r.w - 6.0, 34.0);
+    f.add(slot, |ui, r| {
+        let a = r.center(r.w - 6.0, btn_h);
         ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
         let s = ui.spot(a, tr("Start"), 10.0, Act::Toggle(What::Start));
         s.alt = Act::Open(What::Menu(Menu::Power));
@@ -1003,13 +1044,13 @@ fn apps_v(f: &mut VFlow, st: &State, ctx: Ctx) {
     let entries = bar_entries(st, ctx.monitor);
     let n = entries.len().min(ctx.apps);
     for e in &entries[..n] {
-        f.add(V_SLOT, |ui, r| {
+        f.add(slot, |ui, r| {
             let name = st.app_name(&e.id);
             let on = e.windows.contains(&st.active);
             let alert = st.alert(&e.id, &e.windows);
             let title = if !e.windows.is_empty() { entry_title(st, e) } else { name.clone() };
             let open = if e.windows.is_empty() { String::new() } else { format!(", {}", plural(e.windows.len() as u64, "window", "windows")) };
-            let btn = r.center(r.w - 6.0, 34.0);
+            let btn = r.center(r.w - 6.0, btn_h);
             if on {
                 ui.p.fill(btn, 10.0, c.card);
             }
@@ -1024,9 +1065,10 @@ fn apps_v(f: &mut VFlow, st: &State, ctx: Ctx) {
                 Some(h) => format!("{}#{h}", e.id),
                 None => e.id.clone(),
             };
-            if e.hwnd.is_none() {
-                s.drag = Some(e.id.clone());
-            }
+            s.drag = Some(match e.hwnd {
+                Some(h) => format!("win:{h}"),
+                None => e.id.clone(),
+            });
             s.pic = Some(sprite_key.clone());
             let icon_rect = r.center(icon, icon);
             let key = st.cfg.bar.icons.get(&e.id).unwrap_or(&e.id);
@@ -1056,7 +1098,7 @@ fn apps_v(f: &mut VFlow, st: &State, ctx: Ctx) {
         });
     }
     if n < entries.len() {
-        f.add(V_SLOT, |ui, r| {
+        f.add(slot, |ui, r| {
             let alert = entries[n..].iter().any(|e| e.windows.iter().any(|w| st.attention.contains(w)));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             ui.spot(r.center(r.w - 6.0, 32.0), tr("More apps"), 10.0, Act::Toggle(What::Widget(Island::Apps)));
@@ -1320,6 +1362,30 @@ fn island_v(f: &mut VFlow, st: &State, ctx: Ctx, i: Island) {
                 (false, _) => "OFF".into(),
             };
             f.center(&text, 10.5, 600, if connected { c.text } else { c.dim }, 14.0);
+        }
+        Island::Workspaces => {
+            let count = st.desktops.count.clamp(1, 9);
+            for idx in 0..count {
+                let active = idx == st.desktops.current;
+                let label = format!("{}", idx + 1);
+                let tip = st.desktops.names.get(idx).cloned().unwrap_or_else(|| label.clone());
+                f.add(24.0, |ui, r| {
+                    let q = r.center(28.0, 21.0);
+                    ui.p.fill(q, 8.0, if active { c.accent } else { c.track });
+                    ui.center(&label, q, 11.0, if active { 700 } else { 500 }, if active { c.on_accent } else { c.dim });
+                    let s = ui.spot(q, &tip, 8.0, Act::Workspace(idx));
+                    s.alt = Act::Open(What::Menu(Menu::Workspaces));
+                    s.tip = Some(tip);
+                });
+                f.gap(2.0);
+            }
+            f.add(20.0, |ui, r| {
+                let q = r.center(24.0, 18.0);
+                ui.p.icon(g::ADD, q, 10.0, c.dim);
+                let s = ui.spot(q, tr("New desktop"), 8.0, Act::WorkspaceNew);
+                s.alt = Act::Open(What::Menu(Menu::Workspaces));
+                s.tip = Some(tr("New desktop").into());
+            });
         }
         _ => {}
     }

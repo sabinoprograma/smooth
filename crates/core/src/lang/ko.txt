@@ -581,3 +581,7 @@ Pin clock to the right = Pin clock to the right
 Keep clock, weather and quick settings fixed on the right edge = Keep clock, weather and quick settings fixed on the right edge
 Left = Left
 Right = Right
+Workspaces = Workspaces
+New desktop = New desktop
+Close desktop = Close desktop
+Task View = Task View

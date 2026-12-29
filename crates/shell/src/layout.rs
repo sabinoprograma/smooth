@@ -81,8 +81,13 @@ fn islands_v(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32
     ctx.label_w = 0.0;
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + g).sum();
-        let (least, room) = (10.0 + bar::V_SLOT, ctx.h - m * 2.0 - others);
-        ctx.apps = fit_apps(n, bar::V_SLOT, least, room);
+        let room = ctx.h - m * 2.0 - others;
+        // Dynamically tighten vertical slot height when space gets tight before overflowing apps.
+        let needed = if n > 0 { ((room - 10.0) / (n + 1) as f32).floor() } else { bar::V_SLOT };
+        let slot = needed.clamp(bar::V_SLOT_MIN, bar::V_SLOT);
+        let least = 10.0 + slot;
+        ctx.label_w = slot;
+        ctx.apps = fit_apps(n, slot, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }

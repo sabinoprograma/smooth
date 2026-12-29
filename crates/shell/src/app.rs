@@ -83,6 +83,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// Bring a window to the front while dragging files over its bar button.
+    DragRaise,
 }
 
 struct TrayMenu {
@@ -224,6 +226,8 @@ pub struct App {
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
     pub taking: Option<crate::clips::Taking>,
+    /// Window under the pointer during an external OLE drag, waiting to be raised.
+    pub drag_over: Option<isize>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
@@ -327,6 +331,7 @@ impl App {
             bubble: Default::default(),
             sketch: None,
             taking: None,
+            drag_over: None,
             reveal: false,
             apps_at: None,
             apps_again: vec![],
@@ -722,6 +727,11 @@ impl App {
                 }
             }
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::DragRaise => {
+                if let Some(h) = self.drag_over.take() {
+                    wins::activate(h);
+                }
+            }
         }
     }
 
@@ -1445,6 +1455,11 @@ impl App {
             }
         }
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        let d = os::desktops::read();
+        if d != st.desktops {
+            st.desktops = d;
+            self.dirty |= topic::VIEW;
+        }
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id, _)) if !self.st.owner.values().any(|o| o == id)) {

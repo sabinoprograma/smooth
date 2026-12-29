@@ -71,6 +71,7 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
+    Workspaces,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,6 +176,10 @@ pub enum Act {
     /// Click on an ungrouped window button on the bar: activate or minimize if already active.
     BarWindow(isize),
     ShowDesktop,
+    Workspace(usize),
+    WorkspaceNew,
+    WorkspaceClose,
+    TaskView,
     CloseWindow(isize),
     Media(os::media::Cmd),
     Timer(i64),
@@ -440,6 +445,7 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    pub desktops: os::desktops::Desktops,
 }
 
 impl State {
@@ -522,6 +528,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            desktops: os::desktops::Desktops::default(),
         }
     }
     pub fn today(&self) -> Date {

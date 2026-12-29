@@ -145,6 +145,29 @@ impl App {
                 }
             }
             Act::ShowDesktop => self.show_desktop(),
+            Act::Workspace(to) => {
+                let from = self.st.desktops.current;
+                if to != from && to < self.st.desktops.count {
+                    self.st.desktops.current = to;
+                    self.dirty |= topic::VIEW;
+                    util::thread("desktop-switch", move || smooth_platform::desktops::switch(from, to));
+                    self.after(Tick::Windows, 220);
+                }
+            }
+            Act::WorkspaceNew => {
+                util::thread("desktop-new", smooth_platform::desktops::create);
+                self.after(Tick::Windows, 260);
+            }
+            Act::WorkspaceClose => {
+                if self.st.desktops.count > 1 {
+                    util::thread("desktop-close", smooth_platform::desktops::close_current);
+                    self.after(Tick::Windows, 260);
+                }
+            }
+            Act::TaskView => {
+                self.close(false);
+                util::thread("task-view", smooth_platform::desktops::task_view);
+            }
             Act::CloseWindow(h) => {
                 wins::close(h);
                 self.st.wins.retain(|x| x.hwnd != h);

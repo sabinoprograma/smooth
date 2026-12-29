@@ -582,3 +582,7 @@ Pin clock to the right = Fijar reloj a la derecha
 Keep clock, weather and quick settings fixed on the right edge = Mantiene el reloj, clima y ajustes rápidos fijos en el borde derecho
 Left = Izquierda
 Right = Derecha
+Workspaces = Escritorios
+New desktop = Nuevo escritorio
+Close desktop = Cerrar escritorio
+Task View = Vista de tareas
