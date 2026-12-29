@@ -20,6 +20,26 @@ use smooth_platform::tray::Pace;
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+pub const SLOT_MIN: f32 = 22.0;
+
+/// Dynamically tighten app slot size (down to `SLOT_MIN`) so open apps stay visible on the bar
+/// instead of being hidden behind the `...` overflow button.
+pub fn app_slot(n: usize, fixed_slots: usize, room: f32) -> f32 {
+    let total = n + fixed_slots;
+    if total == 0 {
+        return SLOT;
+    }
+    ((room - 10.0) / total as f32).floor().clamp(SLOT_MIN, SLOT)
+}
+
+pub fn apps_length(st: &State, ctx: Ctx, slot: f32, titles: f32) -> f32 {
+    let tasks = st.tasks_on(ctx.monitor);
+    let start = st.cfg.bar.start_button != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty();
+    let shown = tasks.len().min(ctx.apps);
+    let more = shown < tasks.len();
+    let count = shown + start as usize + more as usize + st.cfg.bar.recycle_bin as usize;
+    10.0 + count as f32 * slot + titles
+}
 /// The sprite of the mark, among those of the apps, and the picture for it among the chosen ones.
 pub const START: &str = "start:";
 pub const BIN: &str = "shell:RecycleBinFolder";
@@ -1085,15 +1105,27 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
 
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, edge) = (f.c, edge(st));
-    let icon = st.cfg.bar.icon_size;
-    let title = titles(st, ctx).0;
+    let (title, titles_total) = titles(st, ctx);
     f.gap(5.0);
     let tasks = st.tasks_on(ctx.monitor);
     // Without the button there has to be another way to Start, and something else on the island.
     let start = st.cfg.bar.start_button;
-    if start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty() {
-        f.add(SLOT, |ui, r| {
-            let a = cell(r, edge, 36.0, 32.0);
+    let has_start = start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty();
+    let n = tasks.len().min(ctx.apps);
+    let has_more = n < tasks.len();
+    let count = n + has_start as usize + has_more as usize + st.cfg.bar.recycle_bin as usize;
+    let slot = match &f.ui {
+        Some(ui) if count > 0 => {
+            let avail = edge.turn((ui.p.area().w, ui.p.area().h)).0;
+            ((avail - 10.0 - titles_total) / count as f32).clamp(SLOT_MIN, SLOT)
+        }
+        _ => SLOT,
+    };
+    let icon = st.cfg.bar.icon_size.min((slot - 6.0).max(16.0));
+    let btn_long = (slot - 4.0).max(18.0);
+    if has_start {
+        f.add(slot, |ui, r| {
+            let a = cell(r, edge, btn_long.min(36.0), 32.0);
             let draw = match start {
                 StartButton::Squares => Drawn::Squares,
                 StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
@@ -1105,10 +1137,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.pic = Some(START.into());
         });
     }
-    let n = tasks.len().min(ctx.apps);
     for (i, t) in tasks[..n].iter().enumerate() {
         let title = if t.windows.is_empty() { 0.0 } else { title };
-        f.add(SLOT + title, |ui, all| {
+        f.add(slot + title, |ui, all| {
             let r = rect(all.x, all.y, all.w - title, all.h);
             let AppButton { name, act, menu, key } = button(st, t);
             let on = t.windows.contains(&st.active);
@@ -1122,7 +1153,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             }
             let alert = st.alert(t);
             let open = if t.windows.is_empty() || key != t.id { String::new() } else { comma().to_string() + &plural(t.windows.len() as u64, "window", "windows") };
-            let s = ui.spot(cell(all, edge, SLOT + title - 4.0, 34.0), &format!("{name}{open}"), 11.0, act);
+            let s = ui.spot(cell(all, edge, slot + title - 4.0, 34.0), &format!("{name}{open}"), 11.0, act);
             s.alt = menu;
             let progress = st.progress(t);
             let far = progress.map(|p| smooth_core::i18n::percent(p.percent));
@@ -1178,17 +1209,17 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             }
         });
     }
-    if n < tasks.len() {
-        f.add(SLOT, |ui, r| {
+    if has_more {
+        f.add(slot, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
             ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
-            ui.spot(cell(r, edge, 36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
+            ui.spot(cell(r, edge, btn_long.min(36.0), 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }
     if st.cfg.bar.recycle_bin {
-        f.add(SLOT, |ui, r| {
-            ui.p.icon(g::DELETE, r, 18.0, c.dim);
-            let s = ui.spot(cell(r, edge, 38.0, 34.0), tr("Recycle Bin"), 11.0, Act::Url(BIN.into()));
+        f.add(slot, |ui, r| {
+            ui.p.icon(g::DELETE, r, icon.min(18.0), c.dim);
+            let s = ui.spot(cell(r, edge, btn_long.min(38.0), 34.0), tr("Recycle Bin"), 11.0, Act::Url(BIN.into()));
             s.alt = Act::Open(What::Menu(Menu::RecycleBin));
             s.tip = st.cfg.bar.labels.then(|| tr("Recycle Bin").into());
         });
