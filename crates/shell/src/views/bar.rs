@@ -1368,9 +1368,13 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
                 } else {
                     f.add(shown, |ui, r| song(ui, st, t, r));
                 }
-                f.gap(14.0);
-                f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
-                f.gap(16.0);
+                if st.moves() {
+                    f.gap(14.0);
+                    f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+                    f.gap(16.0);
+                } else {
+                    f.gap(14.0);
+                }
                 return;
             };
             // The keys take the place of the wave, and what else they need from the title. If too little is left of that, all of it.
@@ -1618,9 +1622,13 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
                     ui.p.fill(ui.fixed(rect(r.x, r.y, (r.w * (t.now() / t.duration) as f32).max(2.0), r.h), r), 1.0, music_color(st));
                 });
             }
-            f.gap(6.0);
-            f.add(18.0, |ui, r| ui.out.wave = Some((r.center(26.0, 18.0), music_color(st))));
-            f.gap(9.0);
+            if st.moves() {
+                f.gap(6.0);
+                f.add(18.0, |ui, r| ui.out.wave = Some((r.center(26.0, 18.0), music_color(st))));
+                f.gap(9.0);
+            } else {
+                f.gap(8.0);
+            }
         }
         Pill::Timer => {
             let Some(t) = &st.timer else { return };
