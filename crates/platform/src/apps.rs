@@ -366,7 +366,7 @@ pub fn launch(id: &str, admin: bool) -> bool {
         return crate::util::open(id);
     }
     if id.eq_ignore_ascii_case(smooth_core::tasks::EXPLORER) {
-        return crate::util::run("explorer.exe", "/n", admin);
+        return crate::util::run("explorer.exe", "shell:MyComputerFolder", admin);
     }
     let direct = id.contains(":\\");
     if admin && !direct {
