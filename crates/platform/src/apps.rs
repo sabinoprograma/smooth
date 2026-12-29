@@ -365,6 +365,9 @@ pub fn launch(id: &str, admin: bool) -> bool {
     if id.starts_with("steam:") {
         return crate::util::open(id);
     }
+    if id.eq_ignore_ascii_case(smooth_core::tasks::EXPLORER) {
+        return crate::util::run("explorer.exe", "/n", admin);
+    }
     let direct = id.contains(":\\");
     if admin && !direct {
         // Only a real program can be started as administrator.
