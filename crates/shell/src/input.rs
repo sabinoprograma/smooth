@@ -484,8 +484,8 @@ impl App {
                 let at = At { monitor, slot, from, x, y };
                 match button {
                     Button::Left => {
-                        let shift = win::held(VK_SHIFT);
-                        let ctrl = win::held(VK_CONTROL);
+                        let shift = win::down(VK_SHIFT);
+                        let ctrl = win::down(VK_CONTROL);
                         let act = if shift && slot == Slot::Bar(Island::Apps) {
                             let app_id = match &spot.act {
                                 Act::App(id) => Some(id.clone()),
@@ -510,7 +510,7 @@ impl App {
                         }
                         let act = match (&spot.alt, slot) {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
-                            (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
+                            (Act::TrayMenu(i), _) if win::down(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
                                 let pid = smooth_platform::tray::owner_pid(icon);
                                 let end = (pid != 0 && !wins::is_shell(pid)).then_some(pid);
