@@ -535,6 +535,13 @@ impl Page {
         }
         Ok(())
     }
+    /// Put a held sprite under the pointer along the vertical axis.
+    pub fn carry_v(&self, key: &str, y: f32, k: f32) -> Result<()> {
+        if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
+            glide(&l.0, (s.r.x * k).round(), ((y - s.r.h / 2.0) * k).round(), None)?;
+        }
+        Ok(())
+    }
 
     /// The side of a picture that is towards the edge of the screen.
     fn ground(&self, cx: &Cx, h: f32) -> f32 {

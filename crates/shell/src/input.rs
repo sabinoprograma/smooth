@@ -95,8 +95,12 @@ impl App {
         if !self.at_edge(&self.screens[n]) {
             return;
         }
-        let x = self.screens[n].point(self.last.0 - self.screens[n].m.x, 0).0;
-        self.screens[n].touched(&self.st, self.motion, x);
+        let pos = if self.st.cfg.bar.edge.vertical() {
+            self.screens[n].point(0, self.last.1 - self.screens[n].m.y).1
+        } else {
+            self.screens[n].point(self.last.0 - self.screens[n].m.x, 0).0
+        };
+        self.screens[n].touched(&self.st, self.motion, pos);
         self.after(Tick::Reveal, 30);
     }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
@@ -138,14 +142,14 @@ impl App {
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
                         self.grab = Grab::App(key, h);
-                        self.drag_app(n, x);
+                        self.drag_app(n, x, y);
                     }
                     (Slot::Bar(Island::Tray), Some(key)) if far > APP_DRAG => {
                         let place = *place;
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Tray), place, None);
                         self.grab = Grab::Tray(key);
-                        self.drag_tray(n, x);
+                        self.drag_tray(n, x, y);
                     }
                     (Slot::Bar(i), None) if far > ISLAND_DRAG && *i != Island::Pill && self.shown.panel.is_none() => {
                         let i = *i;
@@ -154,7 +158,7 @@ impl App {
                         self.squeeze(n, Slot::Bar(i), false);
                         self.feel(n, Slot::Bar(i), place, None);
                         self.grab = Grab::Island(i);
-                        self.drag_island(n, i, x);
+                        self.drag_island(n, i, x, y);
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
@@ -180,11 +184,11 @@ impl App {
                 let (f, slot) = (*f, *slot);
                 self.place_caret(n, slot, f, x, true);
             }
-            Grab::App(..) => self.drag_app(n, x),
-            Grab::Tray(..) => self.drag_tray(n, x),
+            Grab::App(..) => self.drag_app(n, x, y),
+            Grab::Tray(..) => self.drag_tray(n, x, y),
             Grab::Island(i) => {
                 let i = *i;
-                self.drag_island(n, i, x);
+                self.drag_island(n, i, x, y);
             }
             Grab::Window => {}
         }
@@ -573,19 +577,27 @@ impl App {
         }
     }
 
-    fn drag_app(&mut self, n: usize, x: f32) {
+    fn drag_app(&mut self, n: usize, x: f32, y: f32) {
         let Grab::App(id, _) = &self.grab else { return };
         let id = id.clone();
+        let vert = self.st.cfg.bar.edge.vertical();
         let scale = self.screens[n].scale;
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| {
             s.page.held = Some(id.clone());
-            s.page.carry(&id, x - s.rect.x, scale)
+            if vert { s.page.carry_v(&id, y - s.rect.y, scale) } else { s.page.carry(&id, x - s.rect.x, scale) }
         });
         // The others make room.
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
-        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
+        let centres: Vec<(String, f32)> = s
+            .page
+            .out
+            .spots
+            .iter()
+            .filter_map(|p| Some((p.drag.clone()?, if vert { p.r.cy() + s.rect.y } else { p.r.cx() + s.rect.x })))
+            .collect();
         let Some(from) = centres.iter().position(|c| c.0 == id) else { return };
-        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
+        let pos = if vert { y } else { x };
+        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, pos);
         if to != from {
             let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
             if let (Some(a), Some(b)) = (place(&self.st, &id), place(&self.st, &centres[to].0)) {
@@ -602,13 +614,21 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
-    fn drag_tray(&mut self, n: usize, x: f32) {
+    fn drag_tray(&mut self, n: usize, x: f32, y: f32) {
         let Grab::Tray(key) = &self.grab else { return };
         let key = key.clone();
+        let vert = self.st.cfg.bar.edge.vertical();
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Tray)) else { return };
-        let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, p.r.cx() + s.rect.x))).collect();
+        let centres: Vec<(String, f32)> = s
+            .page
+            .out
+            .spots
+            .iter()
+            .filter_map(|p| Some((p.drag.clone()?, if vert { p.r.cy() + s.rect.y } else { p.r.cx() + s.rect.x })))
+            .collect();
         let Some(from) = centres.iter().position(|c| c.0 == key) else { return };
-        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
+        let pos = if vert { y } else { x };
+        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, pos);
         if to != from {
             let mut pins = self.st.cfg.bar.tray_pins.clone();
             for (k, _) in &centres {
@@ -622,11 +642,17 @@ impl App {
             }
         }
     }
-    fn drag_island(&mut self, n: usize, i: Island, x: f32) {
-        self.shown.held = Some((i, x));
+    fn drag_island(&mut self, n: usize, i: Island, x: f32, y: f32) {
+        let vert = self.st.cfg.bar.edge.vertical();
+        let pos = if vert { y } else { x };
+        self.shown.held = Some((i, pos));
         self.dirty |= topic::VIEW;
-        // The first island to the right of the pointer comes after it.
-        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && b.1.rect.cx() > x).min_by(|a, b| a.1.rect.x.total_cmp(&b.1.rect.x)).map(|b| b.0);
+        let next = self.screens[n]
+            .bar
+            .iter()
+            .filter(|b| b.0 != i && (if vert { b.1.rect.cy() > pos } else { b.1.rect.cx() > pos }))
+            .min_by(|a, b| if vert { a.1.rect.y.total_cmp(&b.1.rect.y) } else { a.1.rect.x.total_cmp(&b.1.rect.x) })
+            .map(|b| b.0);
         let mut order = self.st.cfg.bar.order.clone();
         order.retain(|o| *o != i);
         let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());

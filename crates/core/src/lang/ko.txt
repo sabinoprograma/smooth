@@ -577,3 +577,7 @@ Window title width = Window title width
 Ignore this player = Ignore this player
 Ignored media players = Ignored media players
 Hidden from the pill = Hidden from the pill
+Pin clock to the right = Pin clock to the right
+Keep clock, weather and quick settings fixed on the right edge = Keep clock, weather and quick settings fixed on the right edge
+Left = Left
+Right = Right

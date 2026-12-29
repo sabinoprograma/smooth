@@ -189,7 +189,10 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn radius(st: &State, w: &What, h: f32) -> f32 {
     match w {
         What::Island(_) => match st.cfg.bar.corners {
-            smooth_core::config::Corners::Pill => (h / 2.0).min(24.0),
+            smooth_core::config::Corners::Pill => {
+                let d = if st.cfg.bar.edge.vertical() { bar::v_width(st).min(h) } else { h };
+                (d / 2.0).min(24.0)
+            }
             smooth_core::config::Corners::Rounded => 10.0,
             smooth_core::config::Corners::Square => 4.0,
         },

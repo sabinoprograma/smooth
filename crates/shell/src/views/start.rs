@@ -12,7 +12,7 @@ const ROW: f32 = 50.0;
 /// The card next to the results: its picture, names and button, and a line for everything else that can be done.
 const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
-const PHONE_W: f32 = 286.0;
+pub(super) const PHONE_W: f32 = 286.0;
 const PHONE_GAP: f32 = 16.0;
 
 fn show_phone(st: &State) -> bool {
@@ -254,7 +254,7 @@ fn sync_age(synced_at: i64) -> String {
     }
 }
 
-fn phone_panel(ui: &mut Ui, mut a: Rect, p: &smooth_core::phone::PhoneLink) {
+pub(super) fn phone_panel(ui: &mut Ui, mut a: Rect, p: &smooth_core::phone::PhoneLink) {
     let c = ui.c;
     // Bottom launcher button
     let foot = a.cut_bottom(36.0);

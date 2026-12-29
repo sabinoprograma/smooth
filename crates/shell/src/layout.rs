@@ -20,6 +20,9 @@ pub fn gap(st: &State) -> f32 {
     if st.cfg.bar.compact { 5.0 } else { GAP }
 }
 pub fn strip(st: &State) -> f32 {
+    if st.cfg.bar.edge.vertical() {
+        return bar::v_width(st) + margin(st) * 2.0 - 1.0;
+    }
     if st.cfg.bar.compact { bar::H + margin(st) * 2.0 - 1.0 } else { STRIP }
 }
 
@@ -61,9 +64,109 @@ fn fit_tasks(st: &State, sh: &Shared, entries: &[bar::BarEntry], least: f32, roo
     (count, bar::LABEL_MIN_W)
 }
 
+/// Vertical layout along `Edge::Left` or `Edge::Right` (Hyprland / Waybar style).
+fn islands_v(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
+    let m = margin(st);
+    let g = gap(st);
+    let bar_w = bar::v_width(st);
+    let order = &st.cfg.bar.order;
+    let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    let mut items: Vec<_> = order
+        .iter()
+        .map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).1 } })
+        .collect();
+    items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
+    let entries = bar::bar_entries(st, ctx.monitor);
+    let n = entries.len();
+    ctx.label_w = 0.0;
+    loop {
+        let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + g).sum();
+        let (least, room) = (10.0 + bar::V_SLOT, ctx.h - m * 2.0 - others);
+        ctx.apps = fit_apps(n, bar::V_SLOT, least, room);
+        if ctx.apps >= n.min(4) && room >= least {
+            break;
+        }
+        let far = |i: &Item<Island>| order.iter().position(|o| *o == i.kind).unwrap_or(mid).abs_diff(mid);
+        let Some(out) = items.iter().filter(|i| !i.kind.fixed()).max_by_key(|i| far(i)).map(|i| i.kind) else { break };
+        items.retain(|i| i.kind != out);
+    }
+    for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
+        i.w = bar::size(st, sh, *ctx, Island::Apps).1;
+    }
+
+    let corner_sd = items.pop_if(|i| i.kind == Island::ShowDesktop);
+    let pinned_status = if st.cfg.bar.pin_clock_right {
+        items.iter().position(|i| i.kind == Island::Status).map(|idx| items.remove(idx))
+    } else {
+        None
+    };
+    let mut bottom_edge = ctx.h - m;
+    let mut bottom_pinned: Vec<Placed<Island>> = vec![];
+    if let Some(sd) = corner_sd {
+        let y = (bottom_edge - sd.w).floor();
+        bottom_pinned.push(Placed { kind: sd.kind, x: y, w: sd.w });
+        bottom_edge = y - g;
+    }
+    if let Some(st_item) = pinned_status {
+        let y = (bottom_edge - st_item.w).floor();
+        bottom_pinned.insert(0, Placed { kind: st_item.kind, x: y, w: st_item.w });
+    }
+
+    let mut placed = row(&items, ctx.h, g);
+    if let Some(first_bot) = bottom_pinned.first().copied() {
+        if let (Some(first), Some(last)) = (placed.first(), placed.last()) {
+            let overlap = last.x + last.w + g - first_bot.x;
+            if overlap > 0.0 && first.x - overlap >= m {
+                for p in &mut placed {
+                    p.x = (p.x - overlap).floor();
+                }
+            }
+        }
+        let room = placed.last().is_none_or(|p| p.x + p.w + g <= first_bot.x);
+        if !room {
+            for bp in bottom_pinned.drain(..) {
+                items.push(Item { kind: bp.kind, w: bp.w });
+            }
+            placed = row(&items, ctx.h, g);
+        }
+    }
+    if let Some((i, s)) = grown {
+        if bottom_pinned.iter().any(|p| p.kind == i) {
+            placed.extend(bottom_pinned.drain(..));
+            placed = grow(&placed, i, s.1, 1.0, ctx.h, g, m);
+        } else {
+            let at = order.iter().position(|o| *o == i).unwrap_or(mid);
+            let hold = match at.cmp(&mid) {
+                Ordering::Less => 1.0,
+                Ordering::Equal => 0.5,
+                Ordering::Greater => 0.0,
+            };
+            placed = grow(&placed, i, s.1, hold, ctx.h, g, m);
+        }
+    }
+    for bp in bottom_pinned {
+        if placed.last().is_none_or(|p| p.x + p.w + g <= bp.x) {
+            placed.push(bp);
+        }
+    }
+    let left = st.cfg.bar.edge == Edge::Left;
+    let place = |p: Placed<Island>| {
+        let w = match grown {
+            Some((i, s)) if i == p.kind => s.0,
+            _ => bar_w,
+        };
+        let x = if left { m } else { ctx.w - m - w };
+        (p.kind, rect(x, p.x, w, p.w))
+    };
+    placed.into_iter().map(place).collect()
+}
+
 /// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps` and `ctx.label_w`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
+    if st.cfg.bar.edge.vertical() {
+        return islands_v(st, sh, ctx, grown);
+    }
     let m = margin(st);
     let g = gap(st);
     let pill_h = bar::pill_rest(st);
@@ -92,29 +195,68 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
-    // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
-    let corner = items.pop_if(|i| i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - m - i.w).floor(), w: i.w });
+    // At the end of the row, the button for the desktop goes to the corner, where Windows has its own.
+    // When `pin_clock_right` is enabled, Status (clock/weather/quick settings) is also anchored to the right edge.
+    let corner_sd = items.pop_if(|i| i.kind == Island::ShowDesktop);
+    let pinned_status = if st.cfg.bar.pin_clock_right {
+        items.iter().position(|i| i.kind == Island::Status).map(|idx| items.remove(idx))
+    } else {
+        None
+    };
+    let mut right_edge = ctx.w - m;
+    let mut right_pinned: Vec<Placed<Island>> = vec![];
+    if let Some(sd) = corner_sd {
+        let x = (right_edge - sd.w).floor();
+        right_pinned.push(Placed { kind: sd.kind, x, w: sd.w });
+        right_edge = x - g;
+    }
+    if let Some(st_item) = pinned_status {
+        let x = (right_edge - st_item.w).floor();
+        right_pinned.insert(0, Placed { kind: st_item.kind, x, w: st_item.w });
+    }
+
     let mut placed = row(&items, ctx.w, g);
-    let corner = corner.filter(|c| {
-        let room = placed.last().is_none_or(|p| p.x + p.w + g <= c.x);
+    if let Some(first_right) = right_pinned.first().copied() {
+        // If the centered row overlaps the right-pinned islands, nudge it left if there is room on the left.
+        if let (Some(first), Some(last)) = (placed.first(), placed.last()) {
+            let overlap = last.x + last.w + g - first_right.x;
+            if overlap > 0.0 && first.x - overlap >= m {
+                for p in &mut placed {
+                    p.x = (p.x - overlap).floor();
+                }
+            }
+        }
+        let room = placed.last().is_none_or(|p| p.x + p.w + g <= first_right.x);
         if !room {
-            items.push(Item { kind: c.kind, w: c.w });
+            // Not enough space to keep them pinned apart: put them back in the regular row.
+            for rp in right_pinned.drain(..) {
+                items.push(Item { kind: rp.kind, w: rp.w });
+            }
             placed = row(&items, ctx.w, g);
         }
-        room
-    });
-    if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the pill.
-        let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
-            Ordering::Less => 1.0,
-            Ordering::Equal => 0.5,
-            Ordering::Greater => 0.0,
-        };
-        placed = grow(&placed, i, s.0, hold, ctx.w, g, m);
     }
-    // Like everything next to a panel, it leaves when there is no room for both.
-    placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + g <= c.x)));
+    if let Some((i, s)) = grown {
+        if right_pinned.iter().any(|p| p.kind == i) {
+            // Growing a right-pinned island (e.g. Quick Settings from Status): merge and grow anchored right.
+            placed.extend(right_pinned.drain(..));
+            placed = grow(&placed, i, s.0, 1.0, ctx.w, g, m);
+        } else {
+            // A panel stays over its island, and one from the side opens away from the pill.
+            let at = order.iter().position(|o| *o == i).unwrap_or(mid);
+            let hold = match at.cmp(&mid) {
+                Ordering::Less => 1.0,
+                Ordering::Equal => 0.5,
+                Ordering::Greater => 0.0,
+            };
+            placed = grow(&placed, i, s.0, hold, ctx.w, g, m);
+        }
+    }
+    // Like everything next to a panel, right-pinned islands leave when there is no room for both.
+    for rp in right_pinned {
+        if placed.last().is_none_or(|p| p.x + p.w + g <= rp.x) {
+            placed.push(rp);
+        }
+    }
     let bottom = st.cfg.bar.edge == Edge::Bottom;
     let line = if bottom { ctx.h - m - pill_h / 2.0 } else { m + pill_h / 2.0 };
     let place = |p: Placed<Island>| {
@@ -134,6 +276,14 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let m = margin(st);
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
+    if st.cfg.bar.edge.vertical() {
+        let inset = m + bar::v_width(st) + gap;
+        let w = size.0.min((ctx.w - inset - m).max(1.0));
+        let h = size.1.min((ctx.h - 2.0 * m).max(1.0));
+        let x = if st.cfg.bar.edge == Edge::Left { inset } else { ctx.w - inset - w };
+        let y = (from.cy() - h / 2.0).clamp(m, (ctx.h - h - m).max(m));
+        return rect(x, y, w, h);
+    }
     let inset = m + bar::pill_height(st) + gap;
     let w = size.0.min((ctx.w - 2.0 * m).max(1.0));
     let h = size.1.min((ctx.h - inset - m).max(1.0));
@@ -145,6 +295,17 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
     let m = margin(st);
+    if st.cfg.bar.edge.vertical() {
+        let bw = bar::v_width(st);
+        let y = (from.cy() - s.1 / 2.0).clamp(m, (ctx.h - s.1 - m).max(m));
+        let right = ctx.w - m - bw;
+        let x = if st.cfg.bar.edge == Edge::Left {
+            from.right().max(m + bw - 3.0) + gap
+        } else {
+            from.x.min(right + 3.0) - gap - s.0
+        };
+        return rect(x.clamp(m, (ctx.w - s.0 - m).max(m)), y, s.0, s.1);
+    }
     let pill_h = bar::pill_rest(st);
     let x = (from.cx() - s.0 / 2.0).clamp(m, (ctx.w - s.0 - m).max(m));
     let bottom = ctx.h - m - pill_h;
@@ -155,9 +316,12 @@ pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect 
 pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let m = margin(st);
     let stp = strip(st);
-    let bottom = st.cfg.bar.edge == Edge::Bottom;
-    if if bottom { y > ctx.h - stp } else { y < stp } {
-        return above(st, ctx, rect(x, if bottom { ctx.h - stp } else { stp }, 0.0, 0.0), s, 4.0);
+    match st.cfg.bar.edge {
+        Edge::Left if x < stp => return above(st, ctx, rect(stp, y, 0.0, 0.0), s, 4.0),
+        Edge::Right if x > ctx.w - stp => return above(st, ctx, rect(ctx.w - stp, y, 0.0, 0.0), s, 4.0),
+        Edge::Bottom if y > ctx.h - stp => return above(st, ctx, rect(x, ctx.h - stp, 0.0, 0.0), s, 4.0),
+        Edge::Top if y < stp => return above(st, ctx, rect(x, stp, 0.0, 0.0), s, 4.0),
+        _ => {}
     }
     let top = if y + s.1 > ctx.h - m { y - s.1 } else { y };
     rect(x.clamp(m, (ctx.w - s.0 - m).max(m)), top.clamp(m, (ctx.h - s.1 - m).max(m)), s.0, s.1)
@@ -227,7 +391,7 @@ mod tests {
         let sh = shared();
         for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (800.0, 600.0), (540.0, 960.0)] {
             let (mut ctx, mut st) = screen(w, h);
-            for edge in [Edge::Bottom, Edge::Top] {
+            for edge in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
                 st.cfg.bar.edge = edge;
                 let row = islands(&st, &sh, &mut ctx, None);
                 for (_, from) in &row {
@@ -238,6 +402,8 @@ mod tests {
                             match edge {
                                 Edge::Bottom => assert!(r.bottom() + 10.0 <= island.y),
                                 Edge::Top => assert!(r.y >= island.bottom() + 10.0),
+                                Edge::Left => assert!(r.x >= island.right() + 10.0),
+                                Edge::Right => assert!(r.right() + 10.0 <= island.x),
                             }
                         }
                     }

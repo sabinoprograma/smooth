@@ -241,7 +241,11 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Bar => {
             l.section(tr("Position"));
-            l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
+            l.pick(
+                tr("Place on the screen"),
+                "",
+                picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right),
+            );
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
@@ -252,6 +256,7 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.toggle(tr("Compact bar"), tr("Less margin and tighter spacing for a slimmer bar"), cfg.bar.compact, |c| c.bar.compact ^= true);
+            l.toggle(tr("Pin clock to the right"), tr("Keep clock, weather and quick settings fixed on the right edge"), cfg.bar.pin_clock_right, |c| c.bar.pin_clock_right ^= true);
             l.pick(
                 tr("Island corners"),
                 "",

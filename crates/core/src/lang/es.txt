@@ -578,3 +578,7 @@ Window title width = Ancho de títulos de ventana
 Ignore this player = Ignorar este reproductor
 Ignored media players = Reproductores ignorados
 Hidden from the pill = Oculto del pill
+Pin clock to the right = Fijar reloj a la derecha
+Keep clock, weather and quick settings fixed on the right edge = Mantiene el reloj, clima y ajustes rápidos fijos en el borde derecho
+Left = Izquierda
+Right = Derecha

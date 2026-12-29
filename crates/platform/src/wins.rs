@@ -85,8 +85,17 @@ fn on_taskbar(h: HWND) -> bool {
             return false;
         }
         let forced = ex.contains(WS_EX_APPWINDOW);
-        if !forced && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) {
-            return false;
+        if !forced {
+            if ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) {
+                return false;
+            }
+            // Only skip owned windows whose owner is itself visible (dialogs of an already-listed window).
+            // Many WinForms/Delphi/Qt/installer windows have a hidden 0x0 owner and DO belong on the taskbar.
+            if let Ok(owner) = GetWindow(h, GW_OWNER) {
+                if !owner.is_invalid() && IsWindowVisible(owner).as_bool() && !cloaked(owner) {
+                    return false;
+                }
+            }
         }
         // Apps may ask the taskbar to leave a window out.
         if !GetPropW(h, w!("ITaskList_Deleted")).is_invalid() || cloaked(h) {
@@ -143,11 +152,26 @@ impl Lister {
             .into_iter()
             .filter(|h| on_taskbar(*h))
             .filter_map(|h| {
-                let t = title(id(h));
-                if t.is_empty() {
-                    return None;
+                let raw_t = title(id(h));
+                let entry = owners.entry(id(h)).or_insert_with(|| owner_of(h));
+                // UWP apps sometimes appear as ApplicationFrameHost before their CoreWindow attaches; re-resolve.
+                if entry.aumid.is_empty() && entry.exe.to_lowercase().ends_with("\\applicationframehost.exe") {
+                    *entry = owner_of(h);
                 }
-                let o = owners.entry(id(h)).or_insert_with(|| owner_of(h)).clone();
+                let o = entry.clone();
+                let t = if raw_t.is_empty() {
+                    // Don't drop real visible windows just because their title is temporarily empty.
+                    let ex = unsafe { WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32) };
+                    let mut rc = RECT::default();
+                    let sized = unsafe { GetWindowRect(h, &mut rc).is_ok() } && (rc.right - rc.left) > 40 && (rc.bottom - rc.top) > 40;
+                    if (ex.contains(WS_EX_APPWINDOW) || sized || unsafe { IsIconic(h).as_bool() }) && !o.exe.is_empty() {
+                        file_stem(&o.exe)
+                    } else {
+                        return None;
+                    }
+                } else {
+                    raw_t
+                };
                 let monitor = unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize };
                 Some(Win { hwnd: id(h), title: t, aumid: o.aumid, exe: o.exe, pid: o.pid, minimized: unsafe { IsIconic(h).as_bool() }, monitor })
             })

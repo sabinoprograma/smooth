@@ -163,7 +163,8 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
         }),
         ADD | MODIFY => {
             if r.what == MODIFY && at.is_none() {
-                // Accept MODIFY from apps that started before Smooth once they send a valid icon.
+                // Accept late MODIFY from apps that started before Smooth only when they carry an icon;
+                // otherwise return None so callers probing existence fall back to NIM_ADD as Windows expects.
                 if r.hwnd == 0 || r.flags & NIF_ICON.0 == 0 || r.hicon == 0 {
                     return None;
                 }
@@ -192,6 +193,11 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
                     }
                 }
             }
+            if o.image.is_none() && o.hwnd != 0 {
+                if let Some(p) = fallback_icon(o.hwnd) {
+                    o.image = Some(p.into());
+                }
+            }
             if r.flags & NIF_STATE.0 != 0 && r.mask & NIS_HIDDEN.0 != 0 {
                 o.hidden = r.state & NIS_HIDDEN.0 != 0;
             }
@@ -199,6 +205,24 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
         }
         _ => Some(false),
     }
+}
+
+fn fallback_icon(h: isize) -> Option<Pixels> {
+    if let Some(p) = crate::wins::icon(h) {
+        return Some(p);
+    }
+    let path = crate::util::process_path(window_pid(h))?;
+    let w = HSTRING::from(&path);
+    let mut small = HICON::default();
+    let got = unsafe { ExtractIconExW(&w, 0, None, Some(&mut small), 1) };
+    if got > 0 && !small.is_invalid() {
+        let px = image::from_hicon(small);
+        unsafe {
+            let _ = DestroyIcon(small);
+        }
+        return px;
+    }
+    None
 }
 
 /// On TaskbarCreated some programs (e.g. Proton VPN) delete their icon before adding it
@@ -509,6 +533,16 @@ pub fn start(post: Post<Event>) {
         WINDOW.store(id(h), Relaxed);
         SetTimer(Some(h), RAISE, 2000, None);
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        // Re-broadcast TaskbarCreated after 3s and 8s so apps still starting up at logon register their icons.
+        crate::util::thread("tray-rebroadcast", move || {
+            for secs in [3u64, 5u64] {
+                std::thread::sleep(std::time::Duration::from_secs(secs));
+                if WINDOW.load(Relaxed) == 0 {
+                    break;
+                }
+                let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+            }
+        });
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);

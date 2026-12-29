@@ -15,7 +15,13 @@ macro_rules! choice {
     };
 }
 
-choice!(Edge { Bottom, Top });
+choice!(Edge { Bottom, Top, Left, Right });
+
+impl Edge {
+    pub fn vertical(self) -> bool {
+        matches!(self, Edge::Left | Edge::Right)
+    }
+}
 choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
@@ -222,6 +228,8 @@ pub struct Bar {
     pub compact: bool,
     /// Corner style for bar islands.
     pub corners: Corners,
+    /// Pin the clock/status island to the right edge of the screen (beside Show Desktop).
+    pub pin_clock_right: bool,
 }
 
 impl Bar {
@@ -385,6 +393,7 @@ impl Default for Bar {
             combine_windows: true,
             compact: false,
             corners: Corners::Pill,
+            pin_clock_right: false,
         }
     }
 }
