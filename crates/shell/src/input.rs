@@ -849,6 +849,7 @@ impl App {
         match f {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                self.reveal = true;
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
@@ -894,10 +895,16 @@ impl App {
             _ if self.clips_key(k, ctrl) => return,
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
-            VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
+                let n = self.st.results.len();
                 if n > 0 {
-                    self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
+                    self.st.selected = match k {
+                        VK_UP => (self.st.selected + n - 1) % n,
+                        VK_DOWN => (self.st.selected + 1) % n,
+                        VK_PRIOR => self.st.selected.saturating_sub(crate::views::start::ROWS),
+                        _ => (self.st.selected + crate::views::start::ROWS).min(n - 1),
+                    };
+                    self.reveal = true;
                     self.dirty |= topic::SEARCH;
                 }
                 return;

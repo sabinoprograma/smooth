@@ -299,7 +299,7 @@ pub fn files(link: &Link, query: String) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
-        const MAX: usize = 8;
+        const MAX: usize = 40;
         // Something else may be typed in the meantime.
         let current = || QUERY.load(SeqCst) == turn;
         let mut hits = os::files::search(&query, MAX).unwrap_or_default();

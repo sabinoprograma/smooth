@@ -116,6 +116,9 @@ fn tile(ui: &mut Ui, r: Rect, id: &str) {
 
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
+    if searching(st) {
+        return results_body(ui);
+    }
     let mut a = ui.p.area();
     ui.text(tr("Pinned"), a.cut_top(30.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     let pins = pinned(st);
@@ -154,6 +157,11 @@ pub fn body(ui: &mut Ui) {
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let mut foot = a.cut_bottom(20.0);
+    if !st.results.is_empty() {
+        let count = format!("{} / {}", st.selected + 1, st.results.len());
+        let w = ui.p.measure(&count, 11.5, 400) + 4.0;
+        ui.right(&count, foot.cut_right(w), 11.5, 400, c.faint);
+    }
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
         let w = ui.p.measure(key, 11.0, 600) + 12.0;
         let k = foot.cut_left(w);
@@ -170,32 +178,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
         return;
     }
-    for (i, h) in st.results.iter().take(ROWS).enumerate() {
-        let r = a.cut_top(ROW);
-        let q = r.inset(0.0, 1.5);
-        if i == st.selected {
-            ui.out.ring = Some((q, 13.0));
-        }
-        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
-        s.role = Role::Radio(i == st.selected);
-        s.alt = match (&h.act, &h.icon) {
-            (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
-            (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
-            _ => Act::None,
-        };
-        let mut r = q.inset(10.0, 0.0);
-        ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
-        r.cut_left(12.0);
-        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
-        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
-        r.cut_right(8.0);
-        if h.sub.is_empty() {
-            ui.text(&h.title, r, 13.5, 600, c.text);
-        } else {
-            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
-            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
-        }
-    }
+    ui.out.body = Some((a, st.results.len() as f32 * ROW));
     let Some(h) = st.results.get(st.selected) else { return };
     ui.card(side);
     side = side.inset(14.0, 16.0);
@@ -222,6 +205,40 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
         r.cut_left(10.0);
         ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+    }
+}
+
+fn results_body(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area();
+    for (i, h) in st.results.iter().enumerate() {
+        let r = a.cut_top(ROW);
+        let q = r.inset(2.0, 1.5);
+        if i == st.selected {
+            ui.out.ring = Some((q, 13.0));
+        }
+        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
+        s.role = Role::Radio(i == st.selected);
+        s.alt = match (&h.act, &h.icon) {
+            (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
+            (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
+            _ => Act::None,
+        };
+        if !ui.p.sees(q) {
+            continue;
+        }
+        let mut r = q.inset(10.0, 0.0);
+        ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
+        r.cut_left(12.0);
+        let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
+        ui.right(h.kind, r.cut_right(w), 11.5, 400, c.faint);
+        r.cut_right(8.0);
+        if h.sub.is_empty() {
+            ui.text(&h.title, r, 13.5, 600, c.text);
+        } else {
+            ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
+            ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
+        }
     }
 }
 
