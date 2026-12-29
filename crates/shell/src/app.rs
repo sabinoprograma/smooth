@@ -85,6 +85,8 @@ pub enum Tick {
     TrayMenu,
     /// Bring a window to the front while dragging files over its bar button.
     DragRaise,
+    /// Lightweight check for external LMB drags over bar app icons (works across UIPI).
+    DragPoll,
 }
 
 struct TrayMenu {
@@ -358,7 +360,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::DragPoll] {
             a.at(t, now);
         }
         a.arrived();
@@ -729,8 +731,14 @@ impl App {
             Tick::TrayMenu => self.tray_foreground(true),
             Tick::DragRaise => {
                 if let Some(h) = self.drag_over.take() {
-                    wins::activate(h);
+                    if win::down(windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON) {
+                        wins::activate(h);
+                    }
                 }
+            }
+            Tick::DragPoll => {
+                self.poll_external_drag();
+                self.after(Tick::DragPoll, 150);
             }
         }
     }

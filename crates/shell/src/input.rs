@@ -1392,6 +1392,44 @@ impl App {
 
     // Dragging from other programs.
 
+    /// Detect an external LMB drag (e.g. dragging files from unelevated Explorer over elevated Smooth)
+    /// and raise the hovered app/window after a short dwell.
+    pub fn poll_external_drag(&mut self) {
+        if !matches!(self.grab, Grab::None) || !win::down(VK_LBUTTON) {
+            if self.drag_over.is_some() {
+                self.drag_over = None;
+                self.cancel(Tick::DragRaise);
+            }
+            return;
+        }
+        let (sx, sy) = util::cursor();
+        let Some(n) = self.screens.iter().position(|s| sx >= s.m.x && sx < s.m.x + s.m.w && sy >= s.m.y && sy < s.m.y + s.m.h) else {
+            if self.drag_over.is_some() {
+                self.drag_over = None;
+                self.cancel(Tick::DragRaise);
+            }
+            return;
+        };
+        let (x, y) = self.screens[n].desktop_point(sx, sy);
+        let mon = self.screens[n].m.id;
+        let target = match self.screens[n].hit(&self.st, x, y) {
+            Some((Slot::Bar(Island::Apps), Some(place))) => match self.screens[n].spot(Slot::Bar(Island::Apps), place).map(|(s, _)| s.act.clone()) {
+                Some(Act::BarWindow(w)) => Some(w),
+                Some(Act::App(id)) => self.st.windows_on(&id, mon).first().map(|w| w.hwnd),
+                _ => None,
+            },
+            _ => None,
+        };
+        if target != self.drag_over {
+            self.drag_over = target;
+            if target.is_some() {
+                self.later(Tick::DragRaise, 380);
+            } else {
+                self.cancel(Tick::DragRaise);
+            }
+        }
+    }
+
     pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>) {
         let Some(n) = self.index(h) else { return };
         match at {
