@@ -225,6 +225,7 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Tray,
+    Phone,
     Desktops,
     ShowDesktop,
 }
@@ -244,6 +245,7 @@ impl Island {
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
+        Island::Phone,
         Island::Desktops,
         Island::ShowDesktop,
     ];
@@ -558,6 +560,8 @@ pub struct Bar {
     pub tray_hidden: Vec<String>,
     /// An arrow next to the pinned ones opens the others, instead of the quick settings.
     pub tray_arrow: bool,
+    /// Show every available tray icon on the bar instead of only pinned ones.
+    pub tray_show_all: bool,
 }
 
 /// Where a screen differs from the others. What is not said here follows the settings for all of them.
@@ -702,7 +706,7 @@ impl Bar {
     }
     /// Whether there is something for the island of the tray.
     pub fn has_tray(&self) -> bool {
-        self.tray_arrow || !self.tray_pins.is_empty()
+        self.tray_arrow || self.tray_show_all || !self.tray_pins.is_empty()
     }
     /// What is pinned needs an island. It starts next to the clock, wherever that is.
     pub fn place_tray(&mut self) {
@@ -993,6 +997,8 @@ pub struct SearchCfg {
     pub folders: bool,
     /// App ids that are not among them; the search still finds those.
     pub hidden: Vec<String>,
+    /// Show the Phone Link telemetry HUD beside Start.
+    pub phone_link: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1184,6 +1190,7 @@ impl Default for Bar {
             by_tray: vec![],
             tray_hidden: vec![],
             tray_arrow: false,
+            tray_show_all: false,
         }
     }
 }
@@ -1259,6 +1266,7 @@ impl Default for SearchCfg {
             apps_as: AppsAs::Grid,
             folders: false,
             hidden: vec![],
+            phone_link: false,
         }
     }
 }

@@ -259,6 +259,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Phone => w("Phone Link"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
@@ -484,9 +485,22 @@ pub fn status(st: &State) -> Vec<String> {
     symbols(st).iter().filter_map(words).collect()
 }
 
-/// The pinned icons, and how many of them a screen has room for. Without the arrow one place is for the number of the others.
+/// The pinned icons (or all icons when `tray_show_all` is on), and how many of them a screen has room for.
 fn pinned_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
-    let (pins, slots) = (st.tray_pins(), ((st.cfg.bar.edge.turn((ctx.w, ctx.h)).0 * 0.18 / 32.0) as usize).max(2));
+    let mut pins = st.tray_pins();
+    if st.cfg.bar.tray_show_all {
+        for i in st.tray_icons() {
+            if !pins.contains(&i) {
+                pins.push(i);
+            }
+        }
+    }
+    let long = st.cfg.bar.edge.turn((ctx.w, ctx.h)).0;
+    let slots = if st.cfg.bar.edge.upright() {
+        ((long * 0.60 / 22.0) as usize * 2).max(4)
+    } else {
+        ((long * 0.60 / 26.0) as usize).max(2)
+    };
     let visible = if pins.len() > slots && !st.cfg.bar.tray_arrow { slots - 1 } else { pins.len().min(slots) };
     (pins, visible)
 }
@@ -535,12 +549,24 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Widget(Island::Tray))).alt = Act::Open(What::Quick(Quick::Tray));
         });
     }
-    for &i in &pins[..visible] {
-        f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
+    if f.down && visible > 4 {
+        for pair in pins[..visible].chunks(2) {
+            f.add(22.0, |ui, r| {
+                let cols = r.inset(3.0, 0.0).columns(pair.len(), 0.0);
+                for (&i, cell_r) in pair.iter().zip(cols) {
+                    super::quick::tray_icon(ui, i, cell_r.center(cell_r.w.min(22.0), 22.0));
+                }
+            });
+        }
+    } else {
+        let step = if f.down { 26.0 } else { 26.0 };
+        for &i in &pins[..visible] {
+            f.add(step, |ui, r| super::quick::tray_icon(ui, i, r.center(step, step)));
+        }
     }
     if visible < pins.len() && !arrow {
-        f.add(36.0, |ui, r| {
-            let q = cell(r, edge, 36.0, 32.0);
+        f.add(32.0, |ui, r| {
+            let q = cell(r, edge, 32.0, 28.0);
             ui.center(&format!("+{}", pins.len() - visible), q, 12.0, 600, ui.c.dim);
             ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Quick(Quick::Main)));
         });
@@ -950,6 +976,41 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             f.gap(5.0);
             return;
+        }
+        Island::Phone => {
+            let p = st.phone.as_ref();
+            let pct = p.and_then(|x| x.battery);
+            let connected = p.is_some_and(|x| x.connected);
+            let frac = pct.map_or(0.0, |b| b as f32 / 100.0);
+            let col = if !connected {
+                c.dim
+            } else if pct.is_some_and(|b| b <= 20) {
+                c.bad
+            } else if pct.is_some_and(|b| b <= 40) {
+                c.warn
+            } else {
+                c.good
+            };
+            let text = match (connected, pct) {
+                (true, Some(b)) => format!("{b}%"),
+                (true, None) => "ON".into(),
+                (false, _) => "OFF".into(),
+            };
+            if f.down {
+                f.add(24.0, |ui, r| {
+                    ui.p.ring(r.cx(), r.cy(), 10.5, 2.3, frac, col, c.track);
+                    ui.p.icon(g::PHONE, r, 10.0, if connected { c.text } else { c.dim });
+                });
+                f.gap(3.0);
+                f.text(&text, 10.5, 600, if connected { c.text } else { c.dim });
+            } else {
+                f.add(24.0, |ui, r| {
+                    ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, frac, col, c.track);
+                    ui.p.icon(g::PHONE, r, 10.5, if connected { c.text } else { c.dim });
+                });
+                f.gap(7.0);
+                f.sized(&text, "100%", 13.0, 600, if connected { c.text } else { c.dim });
+            }
         }
         _ => {}
     }

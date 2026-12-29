@@ -740,6 +740,7 @@ pub struct State {
     pub desks: os::desks::Desks,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
+    pub phone: Option<smooth_core::phone::PhoneLink>,
     pub timer: Option<Timer>,
 
     // The interface itself.
@@ -939,6 +940,7 @@ impl State {
             desks: Default::default(),
             wallpapers: vec![],
             recent: vec![],
+            phone: None,
             timer: None,
             tab: Tab::Stash,
             day: Date::of(now),

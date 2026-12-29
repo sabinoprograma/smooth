@@ -327,6 +327,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Phone => tr("Phone Link"),
         Island::ShowDesktop => tr("Show desktop"),
     }
 }
@@ -392,6 +393,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.card",
             "bar.desktops",
             "bar.tray_arrow",
+            "bar.tray_show_all",
             "status.seconds",
             "status.date",
             "status.two_lines",
@@ -460,6 +462,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "search.all_apps",
             "search.apps_as",
             "search.folders",
+            "search.phone_link",
             "bar.start_button",
         ],
         Page::Alerts => &[
@@ -824,6 +827,10 @@ fn islands(l: &mut List) {
         c.bar.tray_arrow ^= true;
         c.bar.place_tray();
     });
+    l.toggle(tr("Show all tray icons"), tr("Show every background icon on the bar"), cfg.bar.tray_show_all, |c| {
+        c.bar.tray_show_all ^= true;
+        c.bar.place_tray();
+    });
     l.section(island_name(Island::Status));
     let symbol = |l: &mut List, name: &str, s: Symbol| {
         let on = cfg.status.shows(s);
@@ -1078,6 +1085,7 @@ fn search(l: &mut List) {
     l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
     l.toggle(tr("Folders beside the power button"), tr("Documents, downloads and pictures"), cfg.search.places, |c| c.search.places ^= true);
     l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+    l.toggle(tr("Phone Link panel"), tr("Show device telemetry and recent phone activity beside Start"), cfg.search.phone_link, |c| c.search.phone_link ^= true);
     if cfg.search.all_apps {
         l.pick(tr("Arrange all apps"), "", picks!(cfg.search.apps_as, search.apps_as; tr("Grid") => AppsAs::Grid, tr("List") => AppsAs::List));
         if cfg.search.apps_as == AppsAs::List {

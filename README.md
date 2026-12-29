@@ -1,7 +1,18 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
 <p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="https://github.com/sabinoprograma/smooth/releases/latest">Download (this fork)</a> · <a href="https://github.com/fursonek/smooth">Upstream</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+
+## What's new in this fork (built on Smooth 0.7.1)
+
+Includes everything from upstream **Smooth 0.7.1** (GPU island, Bluetooth device battery rings & quick connect/disconnect, app badges & copy progress, Peek on preview hover, clipboard OCR & QR codes, `Win+X`, clickable Discord/Electron notifications, customizable Quick Settings tiles, song lyrics in the pill, per-screen bar configuration, virtual desktops, upright vertical bar, full-width glass strip, 40 languages) **plus**:
+
+- **Phone Link telemetry HUD (standalone bar island + optional Start panel)** — live battery ring, device ID, Bluetooth/link status, *Mirror screen*, quick actions (Messages, Calls, Photos, Send files), and recent Android notifications with package IDs.
+- **2-column vertical tray, Show all tray icons & crisp 1:1 pixel snapping** — removes the tight tray width cap, adds *Show all tray icons* in *Settings → Islands*, arranges >4 vertical tray icons in a compact 2-column grid, and snaps small tray icons (`<= 32×32`, like HWiNFO sensors) 1:1 to physical pixels so fractional scales like *Small* stay razor-sharp.
+- **Scrollable Start search (up to 40 indexed files)** — virtualized scrollable results list with mouse wheel, `↑ ↓`, `Page Up` / `Page Down`, and a live `1 / N` counter with zero offscreen rendering overhead.
+- **UIPI-safe drag-over window raise & non-activating click modifiers** — hovering a dragged file over any bar app/window icon (~380 ms) raises that window even when Smooth runs elevated as Administrator, and uses `GetAsyncKeyState` so `Shift+Click`, `Ctrl+Shift+Click`, and `Shift+Right-Click` always work reliably on the non-activating bar.
+- **Start & File Explorer polish** — preserves *Open file location* for shortcuts with arguments (such as developer command prompts) and launches File Explorer *New window* / `Shift+Click` directly to *This PC* (`shell:MyComputerFolder`).
+- **Fork auto-updater** — checks `sabinoprograma/smooth` releases so upstream updates never overwrite your fork features.
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
