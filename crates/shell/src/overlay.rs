@@ -1338,7 +1338,7 @@ impl Overlay {
     }
     /// An island rises to meet the pointer.
     pub fn lift(&self, i: Island, up: bool, motion: Motion) {
-        let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
+        let Some(s) = self.surface(Slot::Bar(i)).filter(|s| !matches!(i, Island::Apps | Island::Tray) && (!up || matches!(s.what, What::Island(_)))) else { return };
         let by = if up && !motion.reduced { (3.0 * self.scale).round() } else { 0.0 };
         let _ = s.glass.lift(self.edge.inward(by), motion.follow());
     }

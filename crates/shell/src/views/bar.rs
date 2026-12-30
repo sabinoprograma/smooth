@@ -572,10 +572,10 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     if f.down && visible > 4 {
         f.gap(4.0);
         for pair in pins[..visible].chunks(2) {
-            f.add(23.0, |ui, r| {
-                let cols = r.inset(3.0, 0.0).columns(pair.len(), 3.0);
+            f.add(24.0, |ui, r| {
+                let cols = r.inset(2.0, 0.0).columns(pair.len(), 2.0);
                 for (&i, cell_r) in pair.iter().zip(cols) {
-                    super::quick::tray_icon_sized(ui, i, cell_r.center(cell_r.w, 22.0), 13.5);
+                    super::quick::tray_icon_sized(ui, i, cell_r.center(cell_r.w, 23.0), 15.0);
                 }
             });
         }
