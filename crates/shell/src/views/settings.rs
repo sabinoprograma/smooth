@@ -743,6 +743,87 @@ fn islands(l: &mut List) {
         false if st.rtl => [tr("Right"), tr("Left")],
         false => [tr("Left"), tr("Right")],
     };
+    let active: Vec<(Island, Zone)> = cfg
+        .bar
+        .left
+        .iter()
+        .map(|&i| (i, Zone::Left))
+        .chain(cfg.bar.order.iter().map(|&i| (i, Zone::Middle)))
+        .chain(cfg.bar.right.iter().map(|&i| (i, Zone::Right)))
+        .filter(|(i, _)| *i != Island::Tray || cfg.bar.has_tray())
+        .collect();
+    if active.len() > 1 {
+        let len = active.len();
+        for (idx, (i, z)) in active.iter().copied().enumerate() {
+            let zone_label = match z {
+                Zone::Left => ends[0],
+                Zone::Middle => tr("Middle"),
+                Zone::Right => ends[1],
+            };
+            let title = format!("{}. {}", idx + 1, island_name(i));
+            if let Some(q) = l.row(&title, zone_label, 76.0) {
+                let up = rect(q.right() - 70.0, q.cy() - 15.0, 32.0, 30.0);
+                let down = rect(q.right() - 32.0, q.cy() - 15.0, 32.0, 30.0);
+                if idx > 0 {
+                    l.ui.icon_button(
+                        up,
+                        g::UP,
+                        ends[0],
+                        Act::Set(Rc::new(move |c| {
+                            let Some(cur) = c.bar.zone(i) else { return };
+                            let row = c.bar.row_mut(cur);
+                            if let Some(at) = row.iter().position(|x| *x == i) {
+                                if at > 0 {
+                                    row.swap(at - 1, at);
+                                } else {
+                                    let prev = match cur {
+                                        Zone::Middle => Some(Zone::Left),
+                                        Zone::Right => Some(Zone::Middle),
+                                        Zone::Left => None,
+                                    };
+                                    if let Some(p) = prev {
+                                        row.remove(at);
+                                        c.bar.row_mut(p).push(i);
+                                    }
+                                }
+                            }
+                        })),
+                    );
+                } else {
+                    l.ui.p.icon(g::UP, up, 12.0, l.ui.c.faint.alpha(0.35));
+                }
+                if idx + 1 < len {
+                    l.ui.icon_button(
+                        down,
+                        g::DOWN,
+                        ends[1],
+                        Act::Set(Rc::new(move |c| {
+                            let Some(cur) = c.bar.zone(i) else { return };
+                            let row = c.bar.row_mut(cur);
+                            if let Some(at) = row.iter().position(|x| *x == i) {
+                                if at + 1 < row.len() {
+                                    row.swap(at, at + 1);
+                                } else {
+                                    let next = match cur {
+                                        Zone::Left => Some(Zone::Middle),
+                                        Zone::Middle => Some(Zone::Right),
+                                        Zone::Right => None,
+                                    };
+                                    if let Some(n) = next {
+                                        row.remove(at);
+                                        c.bar.row_mut(n).insert(0, i);
+                                    }
+                                }
+                            }
+                        })),
+                    );
+                } else {
+                    l.ui.p.icon(g::DOWN, down, 12.0, l.ui.c.faint.alpha(0.35));
+                }
+            }
+        }
+    }
+    l.section(tr("Islands"));
     for i in Island::ALL.iter().copied() {
         let now = cfg.bar.zone(i);
         let places = [(tr("Off"), None), (ends[0], Some(Zone::Left)), (tr("Middle"), Some(Zone::Middle)), (ends[1], Some(Zone::Right))];

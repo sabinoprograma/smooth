@@ -58,7 +58,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let fixed_slots = start_shown as usize + bar.recycle_bin as usize;
     let owner = grown.map(|(i, _)| i);
     let (n, titles) = (st.tasks_on(ctx.monitor).len(), bar::titles(st, *ctx).1);
-    let mut slot = bar::SLOT;
+    let mut slot;
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let room = width - margin * 2.0 - others - titles;

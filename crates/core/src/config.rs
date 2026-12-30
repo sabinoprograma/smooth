@@ -632,7 +632,7 @@ impl Bar {
             Zone::Right => &self.right,
         }
     }
-    fn row_mut(&mut self, z: Zone) -> &mut Vec<Island> {
+    pub fn row_mut(&mut self, z: Zone) -> &mut Vec<Island> {
         match z {
             Zone::Left => &mut self.left,
             Zone::Middle => &mut self.order,
